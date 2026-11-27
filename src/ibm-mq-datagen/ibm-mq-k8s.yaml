@@ -14,8 +14,8 @@ metadata:
     app.kubernetes.io/part-of: splunk-opentelemetry-demo
 type: Opaque
 stringData:
-  # Demo-only defaults (IBM Developer edition style). Override the secret in
-  # real shops; restart ibm-mq and ibm-mq-qm2 after rotating.
+  # Stable demo passwords (standalone FORCE_NEW_MQ_PASSWORDS unset/false).
+  # Delete this secret and restart MQ pods to rotate.
   mqAdminPassword: passw0rd
   mqAppPassword: passw0rd
 ---
