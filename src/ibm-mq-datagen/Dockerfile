@@ -8,8 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends git python3 ca-
 
 WORKDIR /src
 COPY scripts/fetch-ibm-mq-metrics.sh /tmp/fetch-ibm-mq-metrics.sh
-ENV CONTRIB_SRC=/src
+# Clone into a subdirectory. fetch-ibm-mq-metrics.sh does `rm -rf $CONTRIB_SRC`
+# on first checkout; that must not be WORKDIR or later `./gradlew` is gone.
+ENV CONTRIB_SRC=/src/contrib
 RUN chmod +x /tmp/fetch-ibm-mq-metrics.sh && /tmp/fetch-ibm-mq-metrics.sh \
+    && cd "$CONTRIB_SRC" \
     && chmod +x ./gradlew \
     && ./gradlew --no-daemon :ibm-mq-metrics:shadowJar -x test -PdisableErrorProne=true \
     && jar="$(find ibm-mq-metrics/build/libs -name '*-all.jar' | head -n1)" \
