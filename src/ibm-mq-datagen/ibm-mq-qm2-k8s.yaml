@@ -67,6 +67,10 @@ spec:
           value: json
         - name: MQ_CONNAUTH_USE_HTP
           value: 'true'
+        - name: MQ_ADMIN_PASSWORD
+          value: passw0rd
+        - name: MQ_APP_PASSWORD
+          value: passw0rd
         ports:
         - containerPort: 1414
           name: mq
@@ -110,9 +114,6 @@ spec:
           mountPath: /tmp
         - name: run
           mountPath: /run
-        - name: mq-passwords
-          mountPath: /run/secrets
-          readOnly: true
       volumes:
       - name: qmgr-data
         emptyDir: {}
@@ -120,12 +121,3 @@ spec:
         emptyDir: {}
       - name: run
         emptyDir: {}
-      - name: mq-passwords
-        secret:
-          secretName: ibm-mq-credentials
-          defaultMode: 0440
-          items:
-          - key: mqAdminPassword
-            path: mqAdminPassword
-          - key: mqAppPassword
-            path: mqAppPassword

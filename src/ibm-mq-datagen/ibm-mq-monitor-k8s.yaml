@@ -79,8 +79,8 @@ spec:
           value: DEV.ADMIN.SVRCONN
         - name: MQ_ADMIN_USER
           value: admin
-        - name: MQ_ADMIN_PASSWORD_FILE
-          value: /run/secrets/mqAdminPassword
+        - name: MQ_ADMIN_PASSWORD
+          value: passw0rd
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://$(OTEL_COLLECTOR_NAME):4318
         - name: OTEL_EXPORTER_OTLP_PROTOCOL
@@ -117,18 +117,8 @@ spec:
           mountPath: /tmp
         - name: logs
           mountPath: /app/logs
-        - name: mq-passwords
-          mountPath: /run/secrets
-          readOnly: true
       volumes:
       - name: tmp
         emptyDir: {}
       - name: logs
         emptyDir: {}
-      - name: mq-passwords
-        secret:
-          secretName: ibm-mq-credentials
-          defaultMode: 0440
-          items:
-          - key: mqAdminPassword
-            path: mqAdminPassword

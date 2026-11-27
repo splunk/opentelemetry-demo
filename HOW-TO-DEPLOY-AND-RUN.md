@@ -122,6 +122,9 @@ Optional add-on scenarios (apply on top of core):
 kubectl apply -f splunk-astronomy-shop-${VERSION}-lambda.yaml         # lambda/planning
 kubectl apply -f splunk-astronomy-shop-${VERSION}-throttle-demo.yaml  # CPU-throttle demo
 kubectl apply -f splunk-astronomy-shop-${VERSION}-dc-shim.yaml        # datacenter shim
+kubectl apply -f splunk-astronomy-shop-${VERSION}-ibm-mq.yaml         # IBM MQ datagen (QM1+QM2)
+# v1 from git (before a release asset exists):
+# kubectl apply -f src/ibm-mq-datagen/
 ```
 
 ---

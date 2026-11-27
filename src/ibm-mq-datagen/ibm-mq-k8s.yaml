@@ -2,22 +2,8 @@
 # Optional stitch group `ibm-mq` (not in the main shop YAML). Kafka is unchanged.
 # Image is amd64-only (icr.io/ibm-messaging/mq). LICENSE=accept is the IBM
 # Developers license; review https://www.ibm.com/support/customer/csol/terms/?id=L-HYIR-DWM5U2
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: ibm-mq-credentials
-  labels:
-    opentelemetry.io/name: ibm-mq
-    app.kubernetes.io/component: ibm-mq
-    app.kubernetes.io/name: ibm-mq
-    app.kubernetes.io/part-of: splunk-opentelemetry-demo
-type: Opaque
-stringData:
-  # Stable demo passwords (standalone FORCE_NEW_MQ_PASSWORDS unset/false).
-  # Delete this secret and restart MQ pods to rotate.
-  mqAdminPassword: passw0rd
-  mqAppPassword: passw0rd
+#
+# v1 demo passwords are the IBM MQ Developers defaults (admin/app = passw0rd).
 ---
 apiVersion: v1
 kind: Service
@@ -87,6 +73,11 @@ spec:
           value: json
         - name: MQ_CONNAUTH_USE_HTP
           value: 'true'
+        # IBM MQ Developers demo defaults. Same on every apply (FORCE_NEW unset).
+        - name: MQ_ADMIN_PASSWORD
+          value: passw0rd
+        - name: MQ_APP_PASSWORD
+          value: passw0rd
         ports:
         - containerPort: 1414
           name: mq
@@ -130,9 +121,6 @@ spec:
           mountPath: /tmp
         - name: run
           mountPath: /run
-        - name: mq-passwords
-          mountPath: /run/secrets
-          readOnly: true
       volumes:
       - name: qmgr-data
         emptyDir: {}
@@ -140,12 +128,3 @@ spec:
         emptyDir: {}
       - name: run
         emptyDir: {}
-      - name: mq-passwords
-        secret:
-          secretName: ibm-mq-credentials
-          defaultMode: 0440
-          items:
-          - key: mqAdminPassword
-            path: mqAdminPassword
-          - key: mqAppPassword
-            path: mqAppPassword

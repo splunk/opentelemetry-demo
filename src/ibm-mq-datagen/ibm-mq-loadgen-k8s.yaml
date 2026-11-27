@@ -223,8 +223,8 @@ spec:
           value: "DEV.QUEUE.1 DEV.QUEUE.2 DEV.QUEUE.3"
         - name: MQ_APP_USER
           value: app
-        - name: MQ_APP_PASSWORD_FILE
-          value: /run/secrets/mqAppPassword
+        - name: MQ_APP_PASSWORD
+          value: passw0rd
         - name: PUT_COUNT
           value: "5"
         - name: GET_COUNT
@@ -254,9 +254,6 @@ spec:
           readOnly: true
         - name: tmp
           mountPath: /tmp
-        - name: mq-passwords
-          mountPath: /run/secrets
-          readOnly: true
       volumes:
       - name: scripts
         configMap:
@@ -264,10 +261,3 @@ spec:
           defaultMode: 0755
       - name: tmp
         emptyDir: {}
-      - name: mq-passwords
-        secret:
-          secretName: ibm-mq-credentials
-          defaultMode: 0440
-          items:
-          - key: mqAppPassword
-            path: mqAppPassword
