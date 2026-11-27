@@ -1,0 +1,151 @@
+# IBM MQ Advanced for Developers — queue manager QM1.
+# Optional stitch group `ibm-mq` (not in the main shop YAML). Kafka is unchanged.
+# Image is amd64-only (icr.io/ibm-messaging/mq). LICENSE=accept is the IBM
+# Developers license; review https://www.ibm.com/support/customer/csol/terms/?id=L-HYIR-DWM5U2
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ibm-mq-credentials
+  labels:
+    opentelemetry.io/name: ibm-mq
+    app.kubernetes.io/component: ibm-mq
+    app.kubernetes.io/name: ibm-mq
+    app.kubernetes.io/part-of: splunk-opentelemetry-demo
+type: Opaque
+stringData:
+  # Demo-only defaults (IBM Developer edition style). Override the secret in
+  # real shops; restart ibm-mq and ibm-mq-qm2 after rotating.
+  mqAdminPassword: passw0rd
+  mqAppPassword: passw0rd
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ibm-mq
+  labels:
+    opentelemetry.io/name: ibm-mq
+    app.kubernetes.io/component: ibm-mq
+    app.kubernetes.io/name: ibm-mq
+    app.kubernetes.io/version: 2.0.9
+    app.kubernetes.io/part-of: splunk-opentelemetry-demo
+spec:
+  type: ClusterIP
+  ports:
+  - port: 1414
+    name: mq
+    targetPort: 1414
+  - port: 9443
+    name: web
+    targetPort: 9443
+  selector:
+    opentelemetry.io/name: ibm-mq
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ibm-mq
+  labels:
+    opentelemetry.io/name: ibm-mq
+    app.kubernetes.io/component: ibm-mq
+    app.kubernetes.io/name: ibm-mq
+    app.kubernetes.io/version: 2.0.9
+    app.kubernetes.io/part-of: splunk-opentelemetry-demo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      opentelemetry.io/name: ibm-mq
+  template:
+    metadata:
+      labels:
+        opentelemetry.io/name: ibm-mq
+        app.kubernetes.io/component: ibm-mq
+        app.kubernetes.io/name: ibm-mq
+    spec:
+      automountServiceAccountToken: false
+      # fsGroup 0 is required by the IBM MQ Developers image (mqm). Do not copy
+      # this to other shop workloads.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 0
+        fsGroup: 0
+      containers:
+      - name: qmgr
+        image: icr.io/ibm-messaging/mq:latest
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: LICENSE
+          value: accept
+        - name: MQ_QMGR_NAME
+          value: QM1
+        - name: MQ_EPHEMERAL_PREFIX
+          value: /run/mqm
+        - name: MQ_LOGGING_CONSOLE_FORMAT
+          value: json
+        - name: MQ_CONNAUTH_USE_HTP
+          value: 'true'
+        ports:
+        - containerPort: 1414
+          name: mq
+        - containerPort: 9443
+          name: web
+        startupProbe:
+          exec:
+            command: ['chkmqstarted']
+          periodSeconds: 5
+          failureThreshold: 36
+          timeoutSeconds: 5
+        readinessProbe:
+          exec:
+            command: ['chkmqready']
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        livenessProbe:
+          exec:
+            command: ['chkmqhealthy']
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 5
+        resources:
+          requests:
+            cpu: 250m
+            memory: 1Gi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ['ALL']
+        volumeMounts:
+        - name: qmgr-data
+          mountPath: /mnt/mqm
+        - name: tmp
+          mountPath: /tmp
+        - name: run
+          mountPath: /run
+        - name: mq-passwords
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: qmgr-data
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      - name: run
+        emptyDir: {}
+      - name: mq-passwords
+        secret:
+          secretName: ibm-mq-credentials
+          defaultMode: 0440
+          items:
+          - key: mqAdminPassword
+            path: mqAdminPassword
+          - key: mqAppPassword
+            path: mqAppPassword
