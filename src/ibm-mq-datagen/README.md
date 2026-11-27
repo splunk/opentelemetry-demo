@@ -18,4 +18,7 @@ only**.
 Demo credentials live in Secret `ibm-mq-credentials` (`passw0rd`). Rotate and
 restart both queue managers if you use this outside a lab.
 
+`ibm-mq-loadgen` PUTs 5 / GETs 3 on `DEV.QUEUE.1` for both queue managers
+every 15s (REST on `:9443`) and drains leftover messages every 8 cycles.
+
 Do not copy `fsGroup: 0` from the MQ pods onto other shop workloads.
