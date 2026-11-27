@@ -118,6 +118,36 @@ services:
     manifest: true
     replace_registry: false  # Uses ghcr.io/open-telemetry/demo (standard)
 
+  # IBM MQ datagen overlay (not Kafka, not SecureApp). Stitched as
+  # splunk-astronomy-shop-*-ibm-mq.yaml and applied in addition to the shop.
+  - name: ibm-mq
+    build: false
+    manifest: true
+    replace_registry: false  # Uses icr.io/ibm-messaging/mq
+    group: ibm-mq
+    manifest_file: src/ibm-mq-datagen/ibm-mq-k8s.yaml
+
+  - name: ibm-mq-qm2
+    build: false
+    manifest: true
+    replace_registry: false
+    group: ibm-mq
+    manifest_file: src/ibm-mq-datagen/ibm-mq-qm2-k8s.yaml
+
+  - name: ibm-mq-loadgen
+    build: false
+    manifest: true
+    replace_registry: false  # Uses curlimages/curl
+    group: ibm-mq
+    manifest_file: src/ibm-mq-datagen/ibm-mq-loadgen-k8s.yaml
+
+  - name: ibm-mq-monitor
+    build: true
+    manifest: true
+    dockerfile: src/ibm-mq-datagen/Dockerfile
+    group: ibm-mq
+    manifest_file: src/ibm-mq-datagen/ibm-mq-monitor-k8s.yaml
+
   - name: k8s-scenario-controller
     build: true
     manifest: true

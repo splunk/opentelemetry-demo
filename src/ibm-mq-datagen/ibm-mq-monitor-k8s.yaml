@@ -1,0 +1,134 @@
+# OpenTelemetry Java contrib ibm-mq-metrics → shop node collector (not a
+# dedicated collector). Metrics: ibm.mq.*
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ibm-mq-monitor
+  labels:
+    opentelemetry.io/name: ibm-mq-monitor
+    app.kubernetes.io/component: ibm-mq-monitor
+    app.kubernetes.io/name: ibm-mq-monitor
+    app.kubernetes.io/version: 2.0.9
+    app.kubernetes.io/part-of: splunk-opentelemetry-demo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      opentelemetry.io/name: ibm-mq-monitor
+  template:
+    metadata:
+      labels:
+        opentelemetry.io/name: ibm-mq-monitor
+        app.kubernetes.io/component: ibm-mq-monitor
+        app.kubernetes.io/name: ibm-mq-monitor
+    spec:
+      automountServiceAccountToken: false
+      # Process user named "admin" so MQCSP presents CLNTUSER(admin) for
+      # DEV.ADMIN.SVRCONN CHLAUTH.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      initContainers:
+      - name: wait-for-mq
+        image: busybox:1.37
+        command:
+        - sh
+        - -c
+        - until nc -z ibm-mq 1414 && nc -z ibm-mq-qm2 1414; do echo waiting for IBM MQ QM1 and QM2; sleep 3; done
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65534
+          runAsGroup: 65534
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ['ALL']
+      containers:
+      - name: monitor
+        image: ghcr.io/splunk/opentelemetry-demo/otel-ibm-mq-monitor:2.0.9
+        imagePullPolicy: Always
+        env:
+        - name: OTEL_SERVICE_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.labels['app.kubernetes.io/component']
+        - name: NODE_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: OTEL_COLLECTOR_NAME
+          value: $(NODE_IP)
+        - name: MQ_HOST
+          value: ibm-mq
+        - name: MQ_PORT
+          value: '1414'
+        - name: MQ_QMGR_NAME
+          value: QM1
+        - name: MQ_HOST_QM2
+          value: ibm-mq-qm2
+        - name: MQ_PORT_QM2
+          value: '1414'
+        - name: MQ_QMGR2_NAME
+          value: QM2
+        - name: MQ_CHANNEL
+          value: DEV.ADMIN.SVRCONN
+        - name: MQ_ADMIN_USER
+          value: admin
+        - name: MQ_ADMIN_PASSWORD_FILE
+          value: /run/secrets/mqAdminPassword
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://$(OTEL_COLLECTOR_NAME):4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: OTEL_METRIC_EXPORT_INTERVAL
+          value: 20s
+        - name: OTEL_LOGS_EXPORTER
+          value: none
+        - name: OTEL_TRACES_EXPORTER
+          value: none
+        - name: WORKSHOP_ENVIRONMENT
+          valueFrom:
+            secretKeyRef:
+              name: workshop-secret
+              key: instance
+              optional: true
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=2.0.9,deployment.environment=$(WORKSHOP_ENVIRONMENT),deployment.environment.name=$(WORKSHOP_ENVIRONMENT)
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 768Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ['ALL']
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /app/logs
+        - name: mq-passwords
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
+      - name: mq-passwords
+        secret:
+          secretName: ibm-mq-credentials
+          defaultMode: 0440
+          items:
+          - key: mqAdminPassword
+            path: mqAdminPassword

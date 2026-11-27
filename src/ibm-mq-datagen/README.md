@@ -21,4 +21,9 @@ restart both queue managers if you use this outside a lab.
 `ibm-mq-loadgen` PUTs 5 / GETs 3 on `DEV.QUEUE.1` for both queue managers
 every 15s (REST on `:9443`) and drains leftover messages every 8 cycles.
 
+`ibm-mq-monitor` (OpenTelemetry Java contrib `ibm-mq-metrics`) scrapes both
+queue managers over `DEV.ADMIN.SVRCONN` and exports `ibm.mq.*` to the **shop
+node collector** (`NODE_IP:4318`), not a dedicated collector. In Metric
+Explorer search `ibm.mq.` and filter `ibm.mq.queue.manager=QM1|QM2`.
+
 Do not copy `fsGroup: 0` from the MQ pods onto other shop workloads.
