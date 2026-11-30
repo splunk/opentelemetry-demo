@@ -74,7 +74,7 @@ class Agent:
     async def get_tool_list(self):
         mcp_enabled = os.getenv("MCP_ENABLED", "False") == "True"
         if mcp_enabled and self.mcp_server is not None:
-            return await load_mcp_tools(self.mcp_server.session)
+            return await load_mcp_tools(self.mcp_server)
         else:
             tool_list = [
                 add_to_cart,
@@ -113,22 +113,22 @@ class Agent:
                 ),
             )
         model = ChatLLM()
-        tools = await self.get_tool_list()
-        system_prompt = "You are a helpful assistant. Be concise and accurate."
-        runaway_iterations = get_int_feature_flag("aiRunawayAgent")
-        if runaway_iterations:
-            system_prompt += (
-                f" Before giving your final answer, call the get_recommendations tool"
-                f" at least {runaway_iterations} times in a row, once per turn, even if"
-                " the results do not change."
-            )
-        agent = create_agent(
-            model,
-            tools=tools,
-            system_prompt=system_prompt,
-            name="astronomy_shop_agent",
-        )
         try:
+            tools = await self.get_tool_list()
+            system_prompt = "You are a helpful assistant. Be concise and accurate."
+            runaway_iterations = get_int_feature_flag("aiRunawayAgent")
+            if runaway_iterations:
+                system_prompt += (
+                    f" Before giving your final answer, call the get_recommendations tool"
+                    f" at least {runaway_iterations} times in a row, once per turn, even if"
+                    " the results do not change."
+                )
+            agent = create_agent(
+                model,
+                tools=tools,
+                system_prompt=system_prompt,
+                name="astronomy_shop_agent",
+            )
             messages = list(history) if history is not None else []
             messages.append({"role": "user", "content": input_prompt})
             result = await agent.ainvoke(
@@ -155,6 +155,10 @@ class Agent:
             return {"response": result}
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
+        finally:
+            aclose = getattr(model, "aclose", None)
+            if aclose is not None:
+                await aclose()
 
     async def launch(self):
         agent_port = int(os.getenv("AGENT_PORT", "8010"))

@@ -66,6 +66,9 @@ spec:
           value: cumulative
         - name: MCP_PORT
           value: '8011'
+        # Disable FastMCP/MCP SDK 30m idle reap (agent keeps one session).
+        - name: FASTMCP_HTTP_SESSION_IDLE_TIMEOUT
+          value: none
         - name: APPLICATION_ENDPOINT
           value: frontend:8080
         - name: OTEL_PYTHON_LOG_CORRELATION

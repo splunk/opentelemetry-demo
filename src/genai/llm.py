@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import asyncio
+import logging
 import os
 import threading
 import time
@@ -29,6 +30,7 @@ class ChatLLM(ChatOpenAI):
             cassette_name = f"{model_name.replace('/', '_')}_cassette.yaml"
         if "http_async_client" not in kwargs:
             kwargs["http_async_client"] = httpx.AsyncClient(verify=llm_tls_verify)
+        http_async_client = kwargs["http_async_client"]
         kwargs.setdefault("openai_api_base", os.getenv("LLM_BASE_URL"))
         kwargs.setdefault("model", model_name)
 
@@ -41,6 +43,17 @@ class ChatLLM(ChatOpenAI):
 
         object.__setattr__(self, "_use_vcr", use_vcr)
         object.__setattr__(self, "_cassette_name", cassette_name)
+        object.__setattr__(self, "_http_async_client", http_async_client)
+
+    async def aclose(self):
+        client = getattr(self, "_http_async_client", None)
+        if client is None:
+            return
+        object.__setattr__(self, "_http_async_client", None)
+        try:
+            await client.aclose()
+        except Exception as e:
+            logging.warning("Error closing LLM HTTP client: %s", e)
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         delay_ms = get_int_feature_flag("aiSlowResponse")

@@ -40,31 +40,42 @@ class ChatAgentUI:
     def chat_with_agent(self, message, history, request: gr.Request):
         if chatbot_requests_counter is not None:
             chatbot_requests_counter.add(1)
-        try:
-            session_id = request.session_hash or str(uuid.uuid4())
-            payload = {
-                "session_id": session_id,
-                "message": message,
-                "history": history,
-            }
-            logging.info(f"Sending request {payload} to Agent")
-            with conversation_context(session_id):
-                response = requests.post(
-                    self.config.agentBaseUrl, json=payload, timeout=self.config.timeout
-                )
-            response.raise_for_status()
-
-            agent_data = response.json().get("response", {})
-            messages = agent_data.get("messages", [])
-            if messages and isinstance(messages, list):
-                return messages[-1].get(
-                    "content", "Agent returned an empty message body."
-                )
-            return "Error: Received an unexpected response format from the agent."
-
-        except Exception as e:
-            logging.error(f"Error : {e}")
-            return f"Error: {e}"
+        session_id = request.session_hash or str(uuid.uuid4())
+        payload = {
+            "session_id": session_id,
+            "message": message,
+            "history": history,
+        }
+        logging.info(f"Sending request {payload} to Agent")
+        last_error = None
+        for attempt in range(2):
+            try:
+                with conversation_context(session_id), requests.Session() as http:
+                    response = http.post(
+                        self.config.agentBaseUrl,
+                        json=payload,
+                        timeout=self.config.timeout,
+                    )
+                    response.raise_for_status()
+                    agent_data = response.json().get("response", {})
+                messages = agent_data.get("messages", [])
+                if messages and isinstance(messages, list):
+                    return messages[-1].get(
+                        "content", "Agent returned an empty message body."
+                    )
+                return "Error: Received an unexpected response format from the agent."
+            except requests.RequestException as e:
+                last_error = e
+                if attempt == 0:
+                    logging.warning(
+                        "Agent call failed (%s); retrying once after reconnect",
+                        e,
+                    )
+                    continue
+                logging.error("Error : %s", e)
+                return f"Error: {e}"
+        logging.error("Error : %s", last_error)
+        return f"Error: {last_error}"
 
     def launch(self, agent_config=None):
         config = {
