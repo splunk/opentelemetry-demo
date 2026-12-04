@@ -101,6 +101,11 @@ spec:
           value: -javaagent:/usr/src/app/splunk-otel-javaagent-csa.jar -Dsplunk.snapshot.profiler.enabled=true
             -Dsplunk.snapshot.profiler.sampling.interval=1 -Dsplunk.snapshot.selection.probability=0.1
             -Xmx440m
+        # Fleet Management → Instrumentation (OpAMP via collector :4320, not OTLP).
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         resources:
           limits:
             memory: 600Mi
@@ -160,6 +165,10 @@ spec:
             -Dserver.port=8180
             -Dargento.allow.security.events=true
             -Dargento.wait.events.for.first.transaction=false
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         - name: LOADGEN_ENABLED
           value: "true"
         - name: LOADGEN_LANGUAGE

@@ -10,9 +10,9 @@
 #
 # Requires: splunk-otel-collector-chart >= 0.163.1
 #   (Workshops install 0.163.1. 0.157.0 renamed kubeletstats → kubelet_stats.
-#    0.162.1+ remoteManagement deploys the OpAMP Bridge. Collector-side
-#    splunk.opamp.enabled feature gates keep agent + cluster-receiver enrolled
-#    in Splunk Observability Fleet Management.)
+#    0.162.1+ remoteManagement deploys the OpAMP Bridge (Collectors → Kubernetes).
+#    Language agents (Java/Node) enroll separately via http_forwarder :4320
+#    (Fleet Management → Instrumentation). Do not enable AcceptsRemoteConfig.)
 #
 # Workshop deploy (ASTRONOMY_VERSION=2.0.10-beta, HELM_VERSION=0.163.1):
 #   helm upgrade --install splunk-otel-collector --version "$HELM_VERSION" \
@@ -29,8 +29,8 @@
 #     splunk-otel-collector-chart/splunk-otel-collector \
 #     -f splunk-astronomy-shop-${ASTRONOMY_VERSION}-values.yaml
 #
-# Fleet flags live in this file (remoteManagement + featureGates). Do not put
-# tokens here — they come from the workshop --set / env.
+# Fleet flags live in this file (remoteManagement + agent http_forwarder).
+# Do not put tokens here — they come from the workshop --set / env.
 #
 # Note: at release time stage-values-with-header.sh stamps the release version
 #       onto the `# Version:` line above and injects Generated/Source provenance
@@ -94,6 +94,17 @@ agent:
         name: workshop-secret
         key: instance
   config:
+    # Language-agent OpAMP proxy. remoteManagement owns collector enrollment,
+    # so the chart does not inject this; shop Java/Node agents need it to
+    # appear under Fleet Management → Instrumentation.
+    extensions:
+      http_forwarder/opamp_splunk_o11y:
+        ingress:
+          endpoint: 0.0.0.0:4320
+        egress:
+          endpoint: https://ingest.${WORKSHOP_REALM}.observability.splunkcloud.com/v1/opamp
+          headers:
+            X-SF-Token: ${SPLUNK_OBSERVABILITY_ACCESS_TOKEN}
     receivers:
       receiver_creator:
         watch_observers: [k8s_observer]
@@ -549,6 +560,13 @@ agent:
             pipelines: [logs/secureapp]
 
     service:
+      extensions:
+        - file_storage
+        - health_check
+        - headers_setter
+        - http_forwarder/opamp_splunk_o11y
+        - k8s_observer
+        - zpages
       pipelines:
         metrics:
           exporters: [signalfx]

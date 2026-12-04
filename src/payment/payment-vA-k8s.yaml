@@ -134,6 +134,11 @@ spec:
         # always uses OTLP-HTTP; force it at 4318 since traces use gRPC 4317.
         - name: SPLUNK_PROFILER_LOGS_ENDPOINT
           value: http://$(OTEL_COLLECTOR_NAME):4318
+        # Fleet Management → Instrumentation (OpAMP via collector :4320, not OTLP).
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
 
         # Logging
         - name: OTEL_LOG_LEVEL
