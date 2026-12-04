@@ -39,7 +39,7 @@
     },
     "aiRunawayAgent": {
       "defaultVariant": "off",
-      "description": "forces the agent to keep looping tool calls until it hits its recursion limit",
+      "description": "Forces the agent to keep looping get_recommendations until it hits its recursion limit (on=20). Loadgen checks this via OFREP each chat cycle: on = send the recorded products prompt so the runaway VCR cassette is exercised; off = rotate the three VCR-safe prompts every 30s.",
       "state": "ENABLED",
       "variants": {
         "off": 0,

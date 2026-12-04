@@ -434,10 +434,13 @@ data:
     // Agent / chatbot chat — Tim's Locust ask_agent, from this Puppeteer
     // cycle. Default is the Gradio UI at /chatbot/ (same path as a shopper
     // clicking Chat). If that fails, POST in-cluster to agent /prompt
-    // (the Locust API). Prompts match VCR cassettes + chatbot samples.
+    // (the Locust API). Prompts match VCR cassettes + chatbot samples and
+    // rotate in order every 30s. When flagd aiRunawayAgent is on (int > 0),
+    // every chat uses the recorded products prompt so the runaway cassette
+    // is exercised; the agent itself still reads the same flag.
     const AGENT_CHAT_ENABLED = (process.env.AGENT_CHAT || 'true').toLowerCase() !== 'false';
     const AGENT_CHAT_MODE = (process.env.AGENT_CHAT_MODE || 'ui').toLowerCase();
-    const AGENT_CHAT_INTERVAL_MS = parseInt(process.env.AGENT_CHAT_INTERVAL_MS || '60000', 10);
+    const AGENT_CHAT_INTERVAL_MS = parseInt(process.env.AGENT_CHAT_INTERVAL_MS || '30000', 10);
     const AGENT_ENDPOINT = process.env.AGENT_ENDPOINT || 'agent';
     const AGENT_PORT = process.env.AGENT_PORT || '8010';
     const AGENT_CHAT_TIMEOUT_MS = parseInt(process.env.AGENT_CHAT_TIMEOUT_MS || '30000', 10);
@@ -446,7 +449,9 @@ data:
       'What currencies are supported by the Astronomy Shop?',
       'What current promotions are available on binoculars?',
     ];
+    const AGENT_RUNAWAY_PROMPT = AGENT_PROMPTS[0];
     let lastAgentChatTime = 0;
+    let nextAgentPromptIndex = 0;
 
     // Shipping API — random interval between 34s and 1m45s
     const SHIPPING_MIN_MS = parseInt(process.env.SHIPPING_MIN_MS || '34000', 10);
@@ -491,8 +496,25 @@ data:
       }
     }
 
-    function pickAgentPrompt() {
-      return AGENT_PROMPTS[Math.floor(Math.random() * AGENT_PROMPTS.length)];
+    function nextDefaultAgentPrompt() {
+      const prompt = AGENT_PROMPTS[nextAgentPromptIndex % AGENT_PROMPTS.length];
+      nextAgentPromptIndex += 1;
+      return prompt;
+    }
+
+    /**
+     * Default: rotate the three VCR-safe prompts in order.
+     * aiRunawayAgent on (variant 20): force the products prompt that the
+     * runaway cassette was recorded against. Flag is integer (0/20), same
+     * as the agent service.
+     */
+    async function pickAgentPrompt() {
+      const runaway = await getFlag('aiRunawayAgent', 0);
+      if (Number(runaway) > 0) {
+        console.log(`💬 aiRunawayAgent on (variant=${runaway}); using runaway VCR prompt`);
+        return AGENT_RUNAWAY_PROMPT;
+      }
+      return nextDefaultAgentPrompt();
     }
 
     /** Locust ask_agent: POST http://agent:8010/prompt from inside the cluster. */
@@ -535,7 +557,7 @@ data:
         return;
       }
       lastAgentChatTime = now;
-      const prompt = pickAgentPrompt();
+      const prompt = await pickAgentPrompt();
       const sessionId = randomUUID();
       if (AGENT_CHAT_MODE !== 'api') {
         try {
@@ -880,13 +902,15 @@ spec:
               optional: true
         # Agent / chatbot: Gradio /chatbot/ (like product-review quick
         # prompts) with in-cluster POST /prompt fallback (Tim Locust).
+        # Rotates the three VCR prompts every 30s. When flagd
+        # aiRunawayAgent is on, every chat uses the products prompt.
         # AGENT_CHAT=false to disable. AGENT_CHAT_MODE=api to skip the UI.
         - name: AGENT_CHAT
           value: "true"
         - name: AGENT_CHAT_MODE
           value: "ui"
         - name: AGENT_CHAT_INTERVAL_MS
-          value: "60000"
+          value: "30000"
         - name: AGENT_ENDPOINT
           value: "agent"
         - name: AGENT_PORT
