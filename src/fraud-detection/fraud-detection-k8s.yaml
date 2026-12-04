@@ -52,6 +52,11 @@ spec:
           value: '8013'
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://$(OTEL_COLLECTOR_NAME):4318
+        # Fleet Management → Instrumentation (OpAMP via collector :4320, not OTLP).
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         - name: OTEL_INSTRUMENTATION_KAFKA_CLIENTS_ENABLED
           value: 'false'
         - name: OTEL_INSTRUMENTATION_SPLUNK_JDBC_ENABLED
