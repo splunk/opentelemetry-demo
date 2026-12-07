@@ -100,6 +100,11 @@ spec:
           value: http://$(OTEL_COLLECTOR_NAME):4317
         - name: OTEL_EXPORTER_OTLP_PROTOCOL
           value: grpc
+        # Fleet Management → Instrumentation (OpAMP via collector :4320, not OTLP).
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         - name: OTEL_LOG_LEVEL
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=2.1.3,service.kafka=no
@@ -174,6 +179,10 @@ spec:
           value: otlp
         - name: OTEL_LOGS_EXPORTER
           value: otlp
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=2.1.3,deployment.environment.name=$(DEPLOY_ENV)
         - name: SERVER_PORT
