@@ -77,9 +77,11 @@ dependencies {
     // vulnerable to unbounded CPU/memory when parsing oversized baggage.
     implementation("io.opentelemetry:opentelemetry-api:1.67.0")
     implementation("io.opentelemetry:opentelemetry-sdk:1.67.0")
-    implementation("org.apache.logging.log4j:log4j-core:2.25.2")
+    // CVE-2026-34478: Rfc5424Layout CRLF injection in 2.21.0-2.25.3
+    // (VULN-84955). Console PatternLayout only; bump so FOSSA clears.
+    implementation("org.apache.logging.log4j:log4j-core:2.25.4")
     implementation("org.slf4j:slf4j-api:2.0.17")
-    implementation("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2")
+    implementation("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.4")
     implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
     implementation("dev.openfeature:sdk:1.18.2")
     implementation("dev.openfeature.contrib.providers:flagd:0.11.17")
