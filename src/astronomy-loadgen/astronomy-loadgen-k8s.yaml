@@ -427,7 +427,10 @@ data:
       }
     }
 
-    // Throttle quick prompts — parsed from env, default 5 min
+    // Product-page review LLM chips (not the agent VCR path). Off by default
+    // so loadgen does not click "summarize the product reviews" and similar.
+    const PRODUCT_REVIEW_PROMPTS =
+      (process.env.PRODUCT_REVIEW_PROMPTS || 'false').toLowerCase() === 'true';
     const QUICK_PROMPT_INTERVAL_MS = parseInt(process.env.QUICK_PROMPT_INTERVAL_MS || '300000', 10);
     let lastQuickPromptTime = 0;
 
@@ -535,33 +538,57 @@ data:
       }
     }
 
-    /** Wait until Gradio shows an assistant bubble (or an Error:) after submit. */
+    /** Wait until Gradio shows an assistant answer (or an Error:) after submit. */
     async function waitForChatbotReply(page, prompt, timeoutMs) {
+      const chrome = [
+        'Sample questions:',
+        'Astronomy Shop agent',
+        'Ask me about the astronomy shop application, I will ask for more information if needed.',
+        'Type a message...',
+        'Built with Gradio',
+        'Use via API',
+        'Settings',
+        'Loading',
+        'Runs',
+        'Chatbot',
+        'Textbox',
+        ...AGENT_PROMPTS,
+      ];
       const handle = await page.waitForFunction(
-        (userPrompt) => {
+        (userPrompt, chromePhrases) => {
           const body = (document.body && document.body.innerText) || '';
           const errMatch = body.match(/Error:\s*[^\n]{0,240}/);
           if (errMatch && /HTTP|500|agent|timeout|Failed|fetch/i.test(errMatch[0])) {
             return { ok: false, snippet: errMatch[0] };
           }
-          const candidates = Array.from(
-            document.querySelectorAll(
-              '.bot, .message.bot, [data-testid="bot"], .assistant, .chatbot .message, .prose'
-            )
-          )
-            .map((n) => (n.innerText || '').trim())
-            .filter((t) => t && t !== userPrompt && !t.startsWith(userPrompt));
-          if (candidates.length) {
-            const snippet = candidates[candidates.length - 1].slice(0, 240);
-            if (/^Error:/i.test(snippet)) {
-              return { ok: false, snippet };
+          const looksLikeAnswer = (text) => {
+            const t = text.toLowerCase();
+            if (/telescope|imager|explorascope|flashlight|optical tube|neximage/.test(t)) {
+              return true;
             }
-            return { ok: true, snippet };
+            if (/\busd\b/.test(t) && (/\beur\b/.test(t) || /currenc/.test(t))) {
+              return true;
+            }
+            if (/binocular|50%\s*off|promotion|roof binocular/.test(t)) {
+              return true;
+            }
+            return false;
+          };
+          let rest = body;
+          for (const phrase of chromePhrases.concat([userPrompt])) {
+            if (phrase) rest = rest.split(phrase).join(' ');
           }
-          return false;
+          rest = rest.replace(/\d+\.\d+s/g, ' ').replace(/[·•]/g, ' ');
+          rest = rest.replace(/\s+/g, ' ').trim();
+          if (!looksLikeAnswer(rest)) return false;
+          if (/^Error:/i.test(rest)) {
+            return { ok: false, snippet: rest.slice(0, 240) };
+          }
+          return { ok: true, snippet: rest.slice(0, 240) };
         },
         { timeout: timeoutMs, polling: 400 },
-        prompt
+        prompt,
+        chrome
       );
       return handle.jsonValue();
     }
@@ -726,9 +753,10 @@ data:
           await delay(500);
           console.log('✅ Page fully loaded with all API calls complete');
 
-          // Quick prompts - throttled to once every 5 minutes
+          // Product-page review LLM chips. Off unless PRODUCT_REVIEW_PROMPTS=true;
+          // those strings are not in the agent VCR cassette.
           const now = Date.now();
-          if (now - lastQuickPromptTime >= QUICK_PROMPT_INTERVAL_MS) {
+          if (PRODUCT_REVIEW_PROMPTS && now - lastQuickPromptTime >= QUICK_PROMPT_INTERVAL_MS) {
           lastQuickPromptTime = now;
 
           const quickPrompts = [
@@ -778,7 +806,7 @@ data:
               await delay(1500); // Allow response to fully render
           }
 
-          } else {
+          } else if (PRODUCT_REVIEW_PROMPTS) {
             console.log('⏭️ Skipping quick prompts (next run in ' + Math.round((QUICK_PROMPT_INTERVAL_MS - (now - lastQuickPromptTime)) / 1000) + 's)');
           }
 
@@ -954,7 +982,9 @@ spec:
         - name: RUM_PROFILE_CYCLES
           value: "6"
         - name: QUICK_PROMPT_INTERVAL_MS
-          value: "300000"  # How often AI quick prompts run (ms). Default 300000 (5min). Set "0" for every cycle.
+          value: "300000"  # How often product-page review chips run when enabled.
+        - name: PRODUCT_REVIEW_PROMPTS
+          value: "false"  # Product-page "summarize reviews" chips; not VCR-safe. Agent /chatbot/ is the LLM path.
         - name: SHIPPING_API
           valueFrom:
             secretKeyRef:
