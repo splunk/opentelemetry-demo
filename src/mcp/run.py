@@ -10,6 +10,10 @@ import os
 
 from dotenv import load_dotenv
 from genai.agent_observability import configure_agent_observability
+from genai.mcp_instrumentor_compat import (
+    alias_mcp_streamablehttp_client,
+    rebind_mcp_streamable_http_client,
+)
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from src.mcp_server.astronomy_shop_mcp_server import AstronomyShopMcp
 from traceloop.sdk import Traceloop
@@ -18,10 +22,13 @@ logging.basicConfig(level=logging.INFO)
 
 load_dotenv()
 
+alias_mcp_streamablehttp_client()
+
 Traceloop.init(
     app_name=os.getenv("OTEL_SERVICE_NAME", "mcp"),
 )
 
+rebind_mcp_streamable_http_client()
 configure_agent_observability()
 
 HTTPXClientInstrumentor().instrument()

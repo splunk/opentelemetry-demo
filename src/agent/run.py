@@ -14,6 +14,10 @@ from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.instrumentation.openai import OpenAIInstrumentor
 from genai.agent_observability import configure_agent_observability
 from genai.feature_flags import init_feature_flags
+from genai.mcp_instrumentor_compat import (
+    alias_mcp_streamablehttp_client,
+    rebind_mcp_streamable_http_client,
+)
 from src.agents.agents import Agent
 from traceloop.sdk import Traceloop
 
@@ -21,10 +25,13 @@ logging.basicConfig(level=logging.INFO)
 
 load_dotenv()
 
+alias_mcp_streamablehttp_client()
+
 Traceloop.init(
     app_name=os.getenv("OTEL_SERVICE_NAME", "agent"),
 )
 
+rebind_mcp_streamable_http_client()
 configure_agent_observability()
 
 init_feature_flags()

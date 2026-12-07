@@ -23,7 +23,7 @@ import logging
 
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
+from mcp.client import streamable_http as _streamable_http
 from mcp.types import PaginatedRequestParams
 from opentelemetry import propagate
 
@@ -122,7 +122,7 @@ class MCPClient:
     async def _run_session(self):
         self._open_error = None
         try:
-            async with streamable_http_client(url=self.url) as streams:
+            async with _streamable_http.streamable_http_client(url=self.url) as streams:
                 read, write = streams[0], streams[1]
                 async with TracedClientSession(read, write) as session:
                     await session.initialize()
