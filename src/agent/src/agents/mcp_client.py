@@ -20,12 +20,14 @@ from a dead stream is treated as a dead session and retried once.
 
 import asyncio
 import logging
+from typing import Any
 
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
 from mcp.client import streamable_http as _streamable_http
 from mcp.types import PaginatedRequestParams
 from opentelemetry import propagate
+from pydantic import BaseModel, Field, create_model
 
 _SESSION_STOP_TIMEOUT_S = 5
 _SESSION_OPEN_TIMEOUT_S = 30
@@ -230,22 +232,72 @@ def _tool_result_text(result):
     return "\n".join(texts) if texts else str(result)
 
 
+_JSON_TYPES = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+    "array": list,
+    "object": dict,
+}
+
+
+def _args_schema_from_mcp(name: str, input_schema) -> type[BaseModel]:
+    """Build a Pydantic args schema from an MCP tool's JSON Schema.
+
+    StructuredTool.from_function infers from the Python callable. Our wrapper
+    is ``async def _run(**kwargs)``, which drops required fields such as
+    get_ads.category and can expose a stray tool_name. Forward inputSchema
+    so the LLM, VCR cassette, and FastMCP all agree.
+    """
+    if hasattr(input_schema, "model_dump"):
+        input_schema = input_schema.model_dump(exclude_none=True)
+    if not isinstance(input_schema, dict):
+        input_schema = {}
+    properties = input_schema.get("properties") or {}
+    required = set(input_schema.get("required") or [])
+    fields: dict[str, Any] = {}
+    for key, prop in properties.items():
+        if not isinstance(prop, dict):
+            prop = {}
+        json_type = prop.get("type")
+        if isinstance(json_type, list):
+            json_type = next((t for t in json_type if t != "null"), "string")
+        py_type = _JSON_TYPES.get(json_type, Any)
+        desc = prop.get("description")
+        if key in required:
+            fields[key] = (py_type, Field(..., description=desc))
+        else:
+            fields[key] = (
+                py_type,
+                Field(prop.get("default", None), description=desc),
+            )
+    model_name = "".join(part.title() for part in name.split("_")) + "Input"
+    return create_model(model_name, **fields)
+
+
+def _langchain_tool_from_mcp(client, mcp_tool):
+    name = mcp_tool.name
+    description = mcp_tool.description or name
+    input_schema = getattr(mcp_tool, "inputSchema", None)
+    if input_schema is None:
+        input_schema = getattr(mcp_tool, "input_schema", None)
+
+    async def _run(**kwargs):
+        result = await client.call_tool(name, kwargs)
+        return _tool_result_text(result)
+
+    _run.__name__ = name
+    _run.__doc__ = description
+    return StructuredTool.from_function(
+        coroutine=_run,
+        name=name,
+        description=description,
+        args_schema=_args_schema_from_mcp(name, input_schema),
+    )
+
+
 async def load_mcp_tools(client):
     """LangChain tools that call through the traced MCP client (reconnects)."""
     listed = await client.list_tools()
-    tools = []
-    for mcp_tool in listed.tools:
-        async def _run(tool_name=mcp_tool.name, **kwargs):
-            result = await client.call_tool(tool_name, kwargs)
-            return _tool_result_text(result)
-
-        _run.__name__ = mcp_tool.name
-        _run.__doc__ = mcp_tool.description or mcp_tool.name
-        tools.append(
-            StructuredTool.from_function(
-                coroutine=_run,
-                name=mcp_tool.name,
-                description=mcp_tool.description or mcp_tool.name,
-            )
-        )
-    return tools
+    return [_langchain_tool_from_mcp(client, mcp_tool) for mcp_tool in listed.tools]
