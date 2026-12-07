@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from genai.agent_observability import CONVERSATION_ID, conversation_context
 from genai.feature_flags import get_int_feature_flag
 from genai.llm import ChatLLM
+from genai.patch_vcr import begin_vcr_prompt
 from src.agents.mcp_client import MCPClient, load_mcp_tools
 from src.agents.tools import (
     add_to_cart,
@@ -112,6 +113,7 @@ class Agent:
                     ]
                 ),
             )
+        begin_vcr_prompt()
         model = ChatLLM()
         mcp_client = None
         try:

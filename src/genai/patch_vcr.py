@@ -3,9 +3,11 @@
 # Copyright The OpenTelemetry Authors
 # SPDX-License-Identifier: Apache-2.0
 
+import contextvars
 import json
 import logging
 import os
+import uuid
 from difflib import SequenceMatcher
 
 import vcr
@@ -199,9 +201,12 @@ _CASSETTE_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "vcr_cassettes"
 )
 
+# once: replay an existing cassette; never record a live LLM call. A miss
+# raises instead of hitting LLM_BASE_URL (cost). First-time cassette
+# creation still records if the file is absent (local fixture authoring).
 VCR = vcr.VCR(
     cassette_library_dir=os.getenv("VCR_CASSETTE_DIR", _CASSETTE_DIR),
-    record_mode="new_episodes",
+    record_mode="once",
     serializer="yaml",
     path_transformer=vcr.VCR.ensure_suffix(".yaml"),
     filter_headers=["authorization", "x-api-key", "api-key"],
@@ -212,6 +217,42 @@ VCR = vcr.VCR(
 )
 VCR.register_matcher("similar_body", similar_body_matcher)
 
+# play_counts survive on vcrpy's cached Cassette across /prompt. Reset at
+# the start of each prompt so the 29 fixture rows can be reused forever.
+_vcr_prompt_id = contextvars.ContextVar("vcr_prompt_id", default=None)
+
+
+def begin_vcr_prompt():
+    """Start a /prompt so cassette rows can replay again.
+
+    Call once per agent ``/prompt`` (or equivalent) before the first LLM
+    HTTP call. Within that prompt, already-played rows stay skipped so
+    turn 2 cannot reuse turn 1's response.
+    """
+    _vcr_prompt_id.set(uuid.uuid4().hex)
+
+
+def _is_telemetry_request(request):
+    uri = getattr(request, "uri", "") or ""
+    return any(
+        marker in uri
+        for marker in ("/v1/traces", "/v1/logs", "/v1/metrics")
+    )
+
+
+def _maybe_reset_play_counts(cassette):
+    pid = _vcr_prompt_id.get()
+    play_counts = getattr(cassette, "play_counts", None)
+    if play_counts is None:
+        return
+    if pid is None:
+        # No /prompt scope (tests, forgotten caller): never exhaust rows.
+        play_counts.clear()
+        return
+    if getattr(cassette, "_splunk_vcr_prompt_id", None) != pid:
+        play_counts.clear()
+        cassette._splunk_vcr_prompt_id = pid
+
 
 # vcrpy's by default returns the FIRST recorded request that matches. With
 # a fuzzy matcher several recordings may clear the threshold.
@@ -221,9 +262,12 @@ def _install_best_match_playback():
     from vcr.errors import UnhandledHTTPRequestError
 
     def play_response(self, request):
+        _maybe_reset_play_counts(self)
         best_idx = None
         best_score = -1.0
         for idx, recorded in enumerate(self.requests):
+            if _is_telemetry_request(recorded):
+                continue
             if self.play_counts[idx] > 0:
                 continue
             try:
@@ -249,8 +293,8 @@ def _install_best_match_playback():
     Cassette.play_response = play_response
 
 
-if use_vcr:
-    try:
-        _install_best_match_playback()
-    except Exception as e:
-        logging.error("Could not install best-match VCR playback: %s", e)
+# Always patch playback so import order vs USE_VCR cannot skip the reset.
+try:
+    _install_best_match_playback()
+except Exception as e:
+    logging.error("Could not install best-match VCR playback: %s", e)
