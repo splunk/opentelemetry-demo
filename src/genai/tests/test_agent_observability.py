@@ -167,5 +167,22 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("gen_ai.tool.call.result", span.attributes)
 
 
+class SessionDeadTests(unittest.TestCase):
+    def test_unexpected_content_type_is_dead(self):
+        self.assertTrue(
+            client_module._is_session_dead(
+                RuntimeError("Unexpected content type: ")
+            )
+        )
+        self.assertTrue(
+            client_module._is_session_dead(
+                RuntimeError("session terminated")
+            )
+        )
+        self.assertFalse(
+            client_module._is_session_dead(RuntimeError("tool schema mismatch"))
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

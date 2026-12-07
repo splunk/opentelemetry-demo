@@ -12,6 +12,10 @@ restore the agent span as parent of execute_tool spans.
 The server may idle-timeout the streamable HTTP session (default 30 minutes
 with no in-flight request / GET stream). Reconnect on the next list_tools or
 call_tool instead of leaving /prompt 500ing.
+
+The agent opens one MCPClient per /prompt so overlapping Gradio requests do
+not share a single SSE GET. Empty Content-Type / "unexpected content type"
+from a dead stream is treated as a dead session and retried once.
 """
 
 import asyncio
@@ -57,6 +61,9 @@ def _is_session_dead(exc: BaseException) -> bool:
             "not connected",
             "session terminated",
             "session not found",
+            "unexpected content type",
+            "content-type",
+            "content type",
         )
     )
 

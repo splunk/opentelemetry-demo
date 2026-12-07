@@ -48,18 +48,19 @@ class Agent:
         self.agentRecursionLimit = int(os.getenv("GRAPH_RECURSION_LIMIT", "25"))
         self.mcp_server_url = f"http://{os.getenv('MCP_ENDPOINT', '0.0.0.0')}:{os.getenv('MCP_PORT', '8011')}/mcp"
 
-        self.mcp_server = None
+        self.mcp_enabled = os.getenv("MCP_ENABLED", "False") == "True"
 
     @asynccontextmanager
     async def lifespan(self, app: FastAPI):
-        mcp_enabled = os.getenv("MCP_ENABLED", "False") == "True"
-        if mcp_enabled:
-            logging.info("MCP tools enabled")
-            self.mcp_server = MCPClient()
-            await self.mcp_server.connect_to_mcp_server(self.mcp_server_url)
+        if self.mcp_enabled:
+            # Fail fast if MCP is down, then drop the probe session. Each
+            # /prompt opens its own client so overlapping Gradio calls do
+            # not share one streamable-HTTP GET.
+            logging.info("MCP tools enabled; opening a session per /prompt")
+            probe = MCPClient()
+            await probe.connect_to_mcp_server(self.mcp_server_url)
+            await probe.cleanup()
         yield
-        if self.mcp_server:
-            await self.mcp_server.cleanup()
 
     async def handle_prompt(self, request: ChatRequest):
         conversation_id = (
@@ -71,10 +72,9 @@ class Agent:
         with conversation_context(conversation_id):
             return await self.run_agent(request.message, request.history)
 
-    async def get_tool_list(self):
-        mcp_enabled = os.getenv("MCP_ENABLED", "False") == "True"
-        if mcp_enabled and self.mcp_server is not None:
-            return await load_mcp_tools(self.mcp_server)
+    async def get_tool_list(self, mcp_client=None):
+        if self.mcp_enabled and mcp_client is not None:
+            return await load_mcp_tools(mcp_client)
         else:
             tool_list = [
                 add_to_cart,
@@ -113,8 +113,12 @@ class Agent:
                 ),
             )
         model = ChatLLM()
+        mcp_client = None
         try:
-            tools = await self.get_tool_list()
+            if self.mcp_enabled:
+                mcp_client = MCPClient()
+                await mcp_client.connect_to_mcp_server(self.mcp_server_url)
+            tools = await self.get_tool_list(mcp_client)
             system_prompt = "You are a helpful assistant. Be concise and accurate."
             runaway_iterations = get_int_feature_flag("aiRunawayAgent")
             if runaway_iterations:
@@ -156,6 +160,8 @@ class Agent:
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
         finally:
+            if mcp_client is not None:
+                await mcp_client.cleanup()
             aclose = getattr(model, "aclose", None)
             if aclose is not None:
                 await aclose()
