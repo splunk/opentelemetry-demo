@@ -47,6 +47,12 @@ spec:
         app.kubernetes.io/part-of: splunk-opentelemetry-demo
     spec:
       serviceAccountName: splunk-opentelemetry-demo
+      initContainers:
+        - name: wait-for-shop-dc-shim-db
+          image: busybox:latest
+          command: ['sh', '-c']
+          args:
+            - until nc -z -v -w30 shop-dc-shim-db 1433; do echo waiting for shop-dc-shim-db; sleep 2; done;
       containers:
         - name: shop-dc-shim
           image: ghcr.io/splunk/opentelemetry-demo/otel-shop-dc-shim:2.0.9

@@ -910,6 +910,21 @@ spec:
           limits:
             memory: "64Mi"
             cpu: "50m"
+      - name: wait-for-chatbot
+        image: busybox:latest
+        command: ['sh', '-c']
+        args:
+        - |
+          echo "Waiting for chatbot:7860..."
+          until nc -z -v -w30 chatbot 7860; do
+            echo "Chatbot not ready, waiting 2 seconds..."
+            sleep 2
+          done
+          echo "Chatbot is ready, starting loadgen..."
+        resources:
+          limits:
+            memory: "64Mi"
+            cpu: "50m"
       containers:
       - name: astronomy-loadgen
         image: ghcr.io/splunk/online-boutique/rumloadgen:5.6

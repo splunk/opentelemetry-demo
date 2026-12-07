@@ -134,6 +134,15 @@ spec:
           runAsNonRoot: true
           runAsUser: 101
         volumeMounts: null
+      initContainers:
+      # Do not wait for chatbot here: chatbot → agent → mcp → frontend.
+      # Waiting for chatbot would delay the shop UI until the LLM stack is up.
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 frontend 8080; do echo waiting for frontend; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-frontend
       volumes: null
 ---
 

@@ -113,6 +113,12 @@ spec:
       # Uses port 8180 (recommendation uses 8080). Native k8s sidecar
       # (initContainer with restartPolicy: Always, k8s >= 1.29).
       initContainers:
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 postgresql 5432; do echo waiting for postgresql; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-postgresql
       - name: secureapp
         image: ghcr.io/splunk/opentelemetry-demo/otel-secureapp-loadgen-python:2.0.9
         imagePullPolicy: Always
