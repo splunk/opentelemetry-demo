@@ -152,6 +152,16 @@ class VcrOnceReplayTests(unittest.TestCase):
                 _post(_OTHER)
         self.assertEqual(_interaction_count(self.cassette), 2)
 
+    def test_mcp_post_is_not_a_cassette_miss(self):
+        begin_vcr_prompt()
+        with VCR.use_cassette(str(self.cassette)):
+            with self.assertRaises(httpx.ConnectError):
+                httpx.post("http://mcp:8011/mcp", json={"jsonrpc": "2.0"})
+            replayed = _post(_CHAT)
+        self.assertIn("cassette-replay", replayed.text)
+        self.assertEqual(_interaction_count(self.cassette), 1)
+        self.assertNotIn("mcp:8011", self.cassette.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

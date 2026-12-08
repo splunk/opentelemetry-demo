@@ -36,6 +36,22 @@ if use_vcr:
     vcr.stubs.httpx_stubs._deserialize_response = patched_deserialize_response
 
 
+# Cassette is LLM chat only. MCP streamable-HTTP (httpx2) reconnects while
+# the cassette context is still open; those POSTs must hit mcp:8011, not
+# raise CannotOverwriteExistingCassetteException.
+_LLM_URI_MARKERS = ("/chat/completions", "/v1/messages")
+
+
+def keep_llm_requests(request):
+    """Drop non-LLM requests so vcrpy sends them to the real server."""
+    uri = getattr(request, "uri", "") or ""
+    if any(marker in uri for marker in _LLM_URI_MARKERS):
+        return request
+    if "vcr.local" in uri:
+        return request
+    return None
+
+
 def normalize_body(request):
     try:
         if request.body:
@@ -211,7 +227,9 @@ VCR = vcr.VCR(
     path_transformer=vcr.VCR.ensure_suffix(".yaml"),
     filter_headers=["authorization", "x-api-key", "api-key"],
     match_on=["similar_body"],
-    before_record_request=normalize_body,
+    ignore_localhost=True,
+    ignore_hosts=["mcp", "frontend", "frontend-proxy", "flagd", "llm"],
+    before_record_request=[keep_llm_requests, normalize_body],
     before_record_response=clean_response,
     decode_compressed_response=True,
 )
@@ -234,10 +252,12 @@ def begin_vcr_prompt():
 
 def _is_telemetry_request(request):
     uri = getattr(request, "uri", "") or ""
-    return any(
+    if any(
         marker in uri
-        for marker in ("/v1/traces", "/v1/logs", "/v1/metrics")
-    )
+        for marker in ("/v1/traces", "/v1/logs", "/v1/metrics", "/mcp")
+    ):
+        return True
+    return keep_llm_requests(request) is None
 
 
 def _maybe_reset_play_counts(cassette):
