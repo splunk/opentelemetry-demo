@@ -45,7 +45,9 @@ class ChatAgentUI:
         payload = {
             "session_id": session_id,
             "message": message,
-            "history": history,
+            # Cassettes are one prompt each. Prior Gradio turns miss VCR
+            # and /prompt 500s (typed 15 after 11). The UI still shows the thread.
+            "history": [],
         }
         logging.info(f"Sending request {payload} to Agent")
         last_error = None
@@ -123,7 +125,7 @@ class ChatAgentUI:
             gr.Markdown(f"# {config['title']}")
             gr.Markdown(config["description"])
 
-            chatbot = gr.Chatbot(height="70vh")
+            chatbot = gr.Chatbot(height="70vh", type="messages")
             textbox = gr.Textbox(
                 placeholder="Type a message...",
                 show_label=False,
