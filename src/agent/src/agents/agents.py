@@ -31,6 +31,7 @@ from src.agents.tools import (
     get_recommendations,
     get_shipping_quote,
     get_supported_currencies,
+    get_telescope_for_age,
     list_products,
 )
 from traceloop.sdk.decorators import workflow
@@ -87,6 +88,7 @@ class Agent:
                 get_recommendations,
                 get_shipping_quote,
                 get_supported_currencies,
+                get_telescope_for_age,
                 list_products,
             ]
             return [tool(t) for t in tool_list]

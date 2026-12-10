@@ -8,8 +8,10 @@
 #   - What currencies are supported by the Astronomy Shop?
 #   - What current promotions are available on binoculars?
 # Also: aiRunawayAgent rows for the products prompt (longer system text).
-# Workshop prompts: record tool-call + final-answer turns here, then add
-# the string to genai/vcr_prompts.py WORKSHOP_PROMPTS.
+# Workshop (record both LLM turns before expecting replay 200s):
+#   - Recommend a telescope for a 9-year-old.
+#   - Recommend a telescope for an 11-year-old.
+#   - Recommend a telescope for a 15-year-old.
 
 interactions:
 - request:

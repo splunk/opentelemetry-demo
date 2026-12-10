@@ -21,6 +21,10 @@ DEMO_PROMPTS = (
     "What current promotions are available on binoculars?",
 )
 
-# Rookies Agent Observability workshop questions. Empty until cassette
-# rows exist for both LLM turns; do not enable in loadgen before that.
-WORKSHOP_PROMPTS = ()
+# Rookies Agent Observability workshop questions. Record both LLM turns
+# before expecting /prompt 200s in replay-only mode.
+WORKSHOP_PROMPTS = (
+    "Recommend a telescope for a 9-year-old.",
+    "Recommend a telescope for an 11-year-old.",
+    "Recommend a telescope for a 15-year-old.",
+)

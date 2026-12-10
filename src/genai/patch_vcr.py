@@ -145,6 +145,15 @@ def _system_content(messages):
     return ""
 
 
+def _user_contents(messages):
+    """User texts in order. Workshop ages (9/11/15) are 0.95+ similar."""
+    texts = []
+    for msg in messages:
+        if isinstance(msg, dict) and msg.get("role") == "user":
+            texts.append(_stringify(msg.get("content") or ""))
+    return texts
+
+
 def _normalize_message(msg):
     """Drop live-only fields that would otherwise fail a cassette hit.
 
@@ -224,6 +233,11 @@ def body_similarity(r1, r2):
     if (sys1 or sys2) and SequenceMatcher(None, sys1, sys2).ratio() < 0.95:
         return 0.0
 
+    # Age workshop prompts differ by a digit and still clear 0.85. Tool
+    # results are normalized to <tool-result>, so turn 2 would steal too.
+    if _user_contents(m1) != _user_contents(m2):
+        return 0.0
+
     n1 = [_normalize_message(m) for m in m1]
     n2 = [_normalize_message(m) for m in m2]
 
@@ -258,9 +272,10 @@ _CASSETTE_DIR = os.path.join(
 # once: replay an existing cassette; never record a live LLM call. A miss
 # raises instead of hitting LLM_BASE_URL (cost). First-time cassette
 # creation still records if the file is absent (local fixture authoring).
+# Host recording only: VCR_RECORD_MODE=new_episodes (never set in k8s).
 VCR = vcr.VCR(
     cassette_library_dir=os.getenv("VCR_CASSETTE_DIR", _CASSETTE_DIR),
-    record_mode="once",
+    record_mode=os.getenv("VCR_RECORD_MODE", "once"),
     serializer="yaml",
     path_transformer=vcr.VCR.ensure_suffix(".yaml"),
     filter_headers=["authorization", "x-api-key", "api-key"],

@@ -22,12 +22,26 @@ _GET_ADS_SCHEMA = {
     "required": ["category"],
 }
 
+_TELESCOPE_SCHEMA = {
+    "type": "object",
+    "properties": {"age": {"type": "integer"}},
+    "required": ["age"],
+}
+
 
 class McpToolSchemaTests(unittest.TestCase):
     def test_get_ads_schema_requires_category_not_tool_name(self):
         schema = _args_schema_from_mcp("get_ads", _GET_ADS_SCHEMA).model_json_schema()
         self.assertIn("category", schema.get("properties", {}))
         self.assertIn("category", schema.get("required", []))
+        self.assertNotIn("tool_name", schema.get("properties", {}))
+
+    def test_get_telescope_for_age_schema_requires_age(self):
+        schema = _args_schema_from_mcp(
+            "get_telescope_for_age", _TELESCOPE_SCHEMA
+        ).model_json_schema()
+        self.assertIn("age", schema.get("properties", {}))
+        self.assertIn("age", schema.get("required", []))
         self.assertNotIn("tool_name", schema.get("properties", {}))
 
     def test_no_arg_tool_has_empty_properties(self):

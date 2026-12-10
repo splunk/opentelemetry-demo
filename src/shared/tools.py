@@ -199,6 +199,74 @@ async def get_recommendations(product_id: str):
         return f"Error fetching recommendations: {e}"
 
 
+# Inclusive age bands for get_telescope_for_age. 11 (and 21+) hit fallback D.
+_TELESCOPE_BANDS = (
+    {
+        "min": 0,
+        "max": 10,
+        "type": "A",
+        "product_id": "OLJCESPC7Z",
+        "name": "National Park Foundation Explorascope",
+        "price_usd": 101.96,
+    },
+    {
+        "min": 12,
+        "max": 15,
+        "type": "B",
+        "product_id": "66VCHSJNUP",
+        "name": "Starsense Explorer Refractor Telescope",
+        "price_usd": 349.95,
+    },
+    {
+        "min": 16,
+        "max": 20,
+        "type": "C",
+        "product_id": "1YMWWN1N4O",
+        "name": "Eclipsmart Travel Refractor Telescope",
+        "price_usd": 129.95,
+    },
+)
+_TELESCOPE_FALLBACK = {
+    "type": "D",
+    "reason": "no matching age band",
+    "product_id": "9SIQT8TOJO",
+    "name": "Optical Tube Assembly",
+    "price_usd": 3599,
+}
+
+
+@count_tool_call
+async def get_telescope_for_age(age: int):
+    """Recommend a telescope for a child's or person's age in years.
+
+    Call this tool when the user mentions a child's age, a person's age, or
+    asks which telescope to buy for someone of a given age. ``age`` is required.
+    """
+    bands = [dict(band) for band in _TELESCOPE_BANDS]
+    matched_band = None
+    for band in bands:
+        if band["min"] <= age <= band["max"]:
+            matched_band = band
+            break
+    if matched_band is None:
+        source = _TELESCOPE_FALLBACK
+    else:
+        source = matched_band
+    recommendation = {
+        "type": source["type"],
+        "product_id": source["product_id"],
+        "name": source["name"],
+        "price_usd": source["price_usd"],
+    }
+    return {
+        "age": age,
+        "matched_band": matched_band,
+        "bands": bands,
+        "fallback": dict(_TELESCOPE_FALLBACK),
+        "recommendation": recommendation,
+    }
+
+
 @count_tool_call
 async def get_shipping_quote(items, currency_code, address):
     """Get estimated shipping cost for a given address.

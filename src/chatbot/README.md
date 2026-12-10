@@ -47,6 +47,9 @@ Requests users can try out are:
 1. Show all available products in the store.
 2. What currencies are supported by the Astronomy Shop?
 3. What current promotions are available on binoculars?
+4. Recommend a telescope for a 9-year-old.
+5. Recommend a telescope for an 11-year-old.
+6. Recommend a telescope for a 15-year-old.
 
 ## Configuration
 

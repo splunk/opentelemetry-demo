@@ -78,6 +78,9 @@ def _interaction_count(path):
 
 
 class VcrOnceReplayTests(unittest.TestCase):
+    def test_default_record_mode_is_once(self):
+        self.assertEqual(VCR.record_mode, "once")
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -293,6 +296,39 @@ class VcrOnceReplayTests(unittest.TestCase):
             self.assertIn("cassette-replay", first.text)
             follow = _post(live_turn2)
         self.assertIn("cassette-replay", follow.text)
+
+    def test_similar_user_prompts_do_not_share_rows(self):
+        recorded = {
+            "messages": [
+                {"role": "system", "content": "You are a helpful assistant."},
+                {
+                    "role": "user",
+                    "content": "Recommend a telescope for a 9-year-old.",
+                },
+            ]
+        }
+        live = {
+            "messages": [
+                {"role": "system", "content": "You are a helpful assistant."},
+                {
+                    "role": "user",
+                    "content": "Recommend a telescope for an 11-year-old.",
+                },
+            ]
+        }
+        data = yaml.safe_load(self.cassette.read_text(encoding="utf-8"))
+        data["interactions"][0]["request"]["body"] = json.dumps(
+            recorded, sort_keys=True
+        )
+        self.cassette.write_text(
+            yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+        )
+        begin_vcr_prompt()
+        with VCR.use_cassette(str(self.cassette)):
+            with self.assertRaises(
+                (UnhandledHTTPRequestError, CannotOverwriteExistingCassetteException)
+            ):
+                _post(live)
 
     def test_runaway_system_prompt_does_not_steal_first_turn(self):
         runaway = {
