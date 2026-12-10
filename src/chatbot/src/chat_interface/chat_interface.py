@@ -10,6 +10,7 @@ import uuid
 import gradio as gr
 import requests
 from genai.agent_observability import conversation_context
+from genai.vcr_prompts import DEMO_PROMPTS
 from pydantic import BaseModel
 
 chatbot_requests_counter = None
@@ -81,11 +82,7 @@ class ChatAgentUI:
         config = {
             "title": "Astronomy Shop agent",
             "description": "Ask me about the astronomy shop application, I will ask for more information if needed.",
-            "examples": [
-                "Show all available products in the store.",
-                "What currencies are supported by the Astronomy Shop?",
-                "What current promotions are available on binoculars?",
-            ],
+            "examples": list(DEMO_PROMPTS),
         }
 
         if agent_config:

@@ -1,5 +1,15 @@
 # Copyright The OpenTelemetry Authors
 # SPDX-License-Identifier: Apache-2.0
+#
+# Recorded user prompts (exact text). Matcher is turn-aware (message
+# count + system prompt); tool-call ids are ignored. See vcr_prompts.py.
+# Demo (both LLM turns, duplicated once):
+#   - Show all available products in the store.
+#   - What currencies are supported by the Astronomy Shop?
+#   - What current promotions are available on binoculars?
+# Also: aiRunawayAgent rows for the products prompt (longer system text).
+# Workshop prompts: record tool-call + final-answer turns here, then add
+# the string to genai/vcr_prompts.py WORKSHOP_PROMPTS.
 
 interactions:
 - request:

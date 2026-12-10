@@ -447,6 +447,8 @@ data:
     const AGENT_ENDPOINT = process.env.AGENT_ENDPOINT || 'agent';
     const AGENT_PORT = process.env.AGENT_PORT || '8010';
     const AGENT_CHAT_TIMEOUT_MS = parseInt(process.env.AGENT_CHAT_TIMEOUT_MS || '30000', 10);
+    // Exact strings from src/genai/vcr_prompts.py DEMO_PROMPTS. Unrecorded
+    // questions 500 (VCR miss). Add workshop prompts there + cassette first.
     const AGENT_PROMPTS = [
       'Show all available products in the store.',
       'What currencies are supported by the Astronomy Shop?',
