@@ -90,3 +90,39 @@ def conversation_context(conversation_id):
         yield
     finally:
         context.detach(token)
+
+
+def _sao_session_hooks():
+    try:
+        from splunk_ao.session_context import (
+            get_session_selection,
+            restore_session_selection,
+            set_session_context,
+        )
+    except ImportError:
+        return (lambda: None, lambda _s: None, lambda _s: None)
+    return get_session_selection, restore_session_selection, set_session_context
+
+
+@contextmanager
+def agent_workflow_root(conversation_id: str):
+    """Run the agent workflow as an OTEL root with a fresh conversation id.
+
+    FastAPI's POST /prompt span stays on the HTTP trace for APM. Nesting the
+    Traceloop workflow under that span leaves Agent Observability without a
+    gen_ai root, so it synthesizes an empty parent. A baggage-only context
+    makes ``astronomy_shop_agent_workflow`` the SAO root. One conversation
+    id per /prompt so 9/11/15 do not merge into one synthetic session.
+    """
+    get_sel, restore_sel, set_sel = _sao_session_hooks()
+    previous = get_sel()
+    set_sel(conversation_id)
+    ctx = baggage.set_baggage(
+        CONVERSATION_ID, conversation_id, context=context.Context()
+    )
+    token = context.attach(ctx)
+    try:
+        yield
+    finally:
+        context.detach(token)
+        restore_sel(previous)

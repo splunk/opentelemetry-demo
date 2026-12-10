@@ -15,6 +15,7 @@ from genai.agent_observability import (
     CONVERSATION_ID,
     ConversationExportProcessor,
     ConversationSpanProcessor,
+    agent_workflow_root,
     configure_agent_observability,
     conversation_context,
 )
@@ -75,6 +76,32 @@ class ExportTests(unittest.TestCase):
     def test_missing_config_skips_export(self):
         with patch.dict(os.environ, {"SPLUNK_AO_ENABLED": "true"}, clear=True):
             self.assertIsNone(configure_agent_observability())
+
+    def test_workflow_root_is_not_child_of_http_span(self):
+        local = TracerProvider()
+        collector = InMemorySpanExporter()
+        local.add_span_processor(ConversationSpanProcessor())
+        local.add_span_processor(SimpleSpanProcessor(collector))
+        tracer = local.get_tracer("sao-root")
+        with tracer.start_as_current_span("POST /prompt"):
+            with agent_workflow_root("per-prompt"):
+                with tracer.start_as_current_span(
+                    "astronomy_shop_agent_workflow"
+                ) as workflow:
+                    workflow_id = workflow.get_span_context().span_id
+                    with tracer.start_as_current_span("ChatLLM.chat"):
+                        pass
+        spans = {span.name: span for span in collector.get_finished_spans()}
+        workflow = spans["astronomy_shop_agent_workflow"]
+        llm = spans["ChatLLM.chat"]
+        http = spans["POST /prompt"]
+        self.assertIsNone(workflow.parent)
+        self.assertNotEqual(workflow.context.trace_id, http.context.trace_id)
+        self.assertEqual(llm.parent.span_id, workflow_id)
+        self.assertEqual(workflow.attributes[CONVERSATION_ID], "per-prompt")
+        self.assertEqual(llm.attributes[CONVERSATION_ID], "per-prompt")
+        self.assertTrue(local.force_flush())
+        local.shutdown()
 
     def test_conversation_context_restores_after_error(self):
         with conversation_context("outer"):

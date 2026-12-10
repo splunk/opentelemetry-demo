@@ -14,9 +14,9 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from langchain.agents import create_agent
 from langchain.tools import tool
-from opentelemetry import baggage, trace
+from opentelemetry import trace
 from pydantic import BaseModel
-from genai.agent_observability import CONVERSATION_ID, conversation_context
+from genai.agent_observability import CONVERSATION_ID, agent_workflow_root
 from genai.feature_flags import get_int_feature_flag
 from genai.llm import ChatLLM
 from genai.patch_vcr import begin_vcr_prompt
@@ -65,13 +65,15 @@ class Agent:
         yield
 
     async def handle_prompt(self, request: ChatRequest):
-        conversation_id = (
-            baggage.get_baggage(CONVERSATION_ID)
-            or request.session_id
-            or str(uuid.uuid4())
-        )
-        trace.get_current_span().set_attribute(CONVERSATION_ID, conversation_id)
-        with conversation_context(conversation_id):
+        # New conversation + new trace per /prompt so SAO does not stitch
+        # Gradio session_hash turns into one Synthetic root.
+        conversation_id = str(uuid.uuid4())
+        http_span = trace.get_current_span()
+        if http_span.is_recording():
+            http_span.set_attribute(CONVERSATION_ID, conversation_id)
+            if request.session_id:
+                http_span.set_attribute("session.id", request.session_id)
+        with agent_workflow_root(conversation_id):
             return await self.run_agent(request.message, request.history)
 
     async def get_tool_list(self, mcp_client=None):
