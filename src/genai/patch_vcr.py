@@ -138,15 +138,46 @@ def _parse_body(request):
         return None
 
 
+def _system_content(messages):
+    for msg in messages:
+        if isinstance(msg, dict) and msg.get("role") == "system":
+            return msg.get("content") or ""
+    return ""
+
+
 def _normalize_message(msg):
-    if isinstance(msg, dict) and msg.get("role") == "tool":
-        # Tool results (e.g. get_recommendations) can be non-deterministic on
-        # the live backend, so their content is excluded from similarity
-        # scoring - only that a tool responded here is compared, not what it
-        # returned.
-        normalized = dict(msg)
-        normalized["content"] = "<tool-result>"
-        return normalized
+    """Drop live-only fields that would otherwise fail a cassette hit.
+
+    Tool-call ids are minted per LLM response, and LangChain rewrites
+    assistant content as ``null`` vs a short string. After the first
+    completion those diffs dominate the last-message score (weight 0.6)
+    and drop duplicate follow-up rows below the 0.85 threshold.
+    """
+    if not isinstance(msg, dict):
+        return msg
+    role = msg.get("role")
+    if role == "tool":
+        return {"role": "tool", "content": "<tool-result>"}
+    if role == "assistant" and (msg.get("tool_calls") or msg.get("function_call")):
+        calls = []
+        for tc in msg.get("tool_calls") or []:
+            if not isinstance(tc, dict):
+                continue
+            fn = tc.get("function") or {}
+            calls.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": fn.get("name"),
+                        "arguments": fn.get("arguments"),
+                    },
+                }
+            )
+        return {
+            "role": "assistant",
+            "content": "<tool-call>",
+            "tool_calls": calls,
+        }
     return msg
 
 
@@ -185,6 +216,13 @@ def body_similarity(r1, r2):
 
     if not m1:
         return 1.0
+
+    # Runaway-agent cassette rows share the loadgen user text but a
+    # different system prompt. Last-message weighting would still clear
+    # 0.85 on turn 1 and then miss the follow-up.
+    sys1, sys2 = _system_content(m1), _system_content(m2)
+    if (sys1 or sys2) and SequenceMatcher(None, sys1, sys2).ratio() < 0.95:
+        return 0.0
 
     n1 = [_normalize_message(m) for m in m1]
     n2 = [_normalize_message(m) for m in m2]
@@ -235,9 +273,11 @@ VCR = vcr.VCR(
 )
 VCR.register_matcher("similar_body", similar_body_matcher)
 
-# play_counts survive on vcrpy's cached Cassette across /prompt. Reset at
-# the start of each prompt so the 29 fixture rows can be reused forever.
+# play_counts survive on vcrpy's cached Cassette. They must be isolated
+# per /prompt: loadgen + chatbot retry overlap, and a shared Counter lets
+# one prompt consume the matching follow-up row so the next 301s.
 _vcr_prompt_id = contextvars.ContextVar("vcr_prompt_id", default=None)
+_MAX_PROMPT_PLAY_COUNTS = 64
 
 
 def begin_vcr_prompt():
@@ -245,9 +285,16 @@ def begin_vcr_prompt():
 
     Call once per agent ``/prompt`` (or equivalent) before the first LLM
     HTTP call. Within that prompt, already-played rows stay skipped so
-    turn 2 cannot reuse turn 1's response.
+    turn 2 cannot reuse turn 1's response. Other in-flight prompts keep
+    their own counts.
     """
     _vcr_prompt_id.set(uuid.uuid4().hex)
+
+
+def _is_chat_request(request):
+    body = _parse_body(request)
+    messages = body.get("messages") if isinstance(body, dict) else None
+    return isinstance(messages, list)
 
 
 def _is_telemetry_request(request):
@@ -257,21 +304,34 @@ def _is_telemetry_request(request):
         for marker in ("/v1/traces", "/v1/logs", "/v1/metrics", "/mcp")
     ):
         return True
-    return keep_llm_requests(request) is None
+    if keep_llm_requests(request) is None:
+        return True
+    return not _is_chat_request(request)
 
 
-def _maybe_reset_play_counts(cassette):
-    pid = _vcr_prompt_id.get()
-    play_counts = getattr(cassette, "play_counts", None)
-    if play_counts is None:
-        return
-    if pid is None:
-        # No /prompt scope (tests, forgotten caller): never exhaust rows.
-        play_counts.clear()
-        return
-    if getattr(cassette, "_splunk_vcr_prompt_id", None) != pid:
-        play_counts.clear()
-        cassette._splunk_vcr_prompt_id = pid
+def _play_counts_for(cassette):
+    """Per-prompt row usage on the cached cassette object."""
+    pid = _vcr_prompt_id.get() or "_none"
+    by_prompt = getattr(cassette, "_splunk_play_by_prompt", None)
+    order = getattr(cassette, "_splunk_play_order", None)
+    if by_prompt is None:
+        by_prompt = {}
+        order = []
+        cassette._splunk_play_by_prompt = by_prompt
+        cassette._splunk_play_order = order
+    counts = by_prompt.get(pid)
+    n = len(cassette.requests)
+    if counts is None:
+        counts = [0] * n
+        by_prompt[pid] = counts
+        order.append(pid)
+        while len(order) > _MAX_PROMPT_PLAY_COUNTS:
+            old = order.pop(0)
+            if old != pid:
+                by_prompt.pop(old, None)
+    elif len(counts) < n:
+        counts.extend([0] * (n - len(counts)))
+    return counts
 
 
 # vcrpy's by default returns the FIRST recorded request that matches. With
@@ -282,27 +342,45 @@ def _install_best_match_playback():
     from vcr.errors import UnhandledHTTPRequestError
 
     def play_response(self, request):
-        _maybe_reset_play_counts(self)
+        counts = _play_counts_for(self)
         best_idx = None
         best_score = -1.0
+        best_unused_below = -1.0
+        best_any = -1.0
         for idx, recorded in enumerate(self.requests):
             if _is_telemetry_request(recorded):
-                continue
-            if self.play_counts[idx] > 0:
                 continue
             try:
                 score = body_similarity(recorded, request)
             except Exception:
                 score = 0.0
+            if score > best_any:
+                best_any = score
+            if counts[idx] > 0:
+                continue
+            if score > best_unused_below:
+                best_unused_below = score
             if score >= VCR_MATCH_THRESHOLD and score > best_score:
                 best_score = score
                 best_idx = idx
         if best_idx is None:
+            n_msgs = None
+            parsed = _parse_body(request)
+            if isinstance(parsed, dict) and isinstance(parsed.get("messages"), list):
+                n_msgs = len(parsed["messages"])
+            logging.warning(
+                "VCR miss: no unused row >= %.4f (best unused=%.4f, "
+                "best any=%.4f, messages=%s)",
+                VCR_MATCH_THRESHOLD,
+                best_unused_below,
+                best_any,
+                n_msgs,
+            )
             raise UnhandledHTTPRequestError(
                 f"No unplayed cassette request within threshold "
                 f"({VCR_MATCH_THRESHOLD:.4f}) for {request}"
             )
-        self.play_counts[best_idx] += 1
+        counts[best_idx] += 1
         logging.info(
             "VCR best-match playback: entry %d (score=%.4f)",
             best_idx,
