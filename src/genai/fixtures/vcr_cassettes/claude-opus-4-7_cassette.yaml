@@ -5310,19 +5310,13 @@ interactions:
   response:
     body:
       string: '{"choices": [{"finish_reason": "stop", "index": 0, "message": {"content":
-        "For an 11-year-old, here''s my recommendation:\n\n\ud83d\udd2d **Optical
-        Tube Assembly** \u2014 $3,599\n\nNote: 11 falls between the defined age bands
-        (0\u201310 and 12\u201315), so the system defaulted to a premium fallback
-        option. If you''d like something more age-appropriate and budget-friendly,
-        I''d suggest considering one of these neighboring picks:\n\n- **National Park
-        Foundation Explorascope** \u2014 $101.96 (ages 0\u201310) \u2014 great entry-level
-        option\n- **Starsense Explorer Refractor Telescope** \u2014 $349.95 (ages
-        12\u201315) \u2014 a solid step up, likely the best fit for a curious 11-year-old
-        ready for more capability\n\nWould you like more details on any of these,
-        or shall I add one to your cart?", "role": "assistant"}}], "created": 0, "id":
-        "chatcmpl-fixture", "model": "claude-opus-4-7", "object": "chat.completion",
-        "usage": {"completion_tokens": 248, "prompt_tokens": 2324, "total_tokens":
-        2572}}'
+        "For an 11-year-old, I recommend the **Optical Tube Assembly**
+        \ud83d\udd2d\n\n- **Price:** $3,599\n- **Product ID:** 9SIQT8TOJO\n\nIt''s
+        a top-of-the-line instrument\u2014serious glass for someone who wants the
+        very best view of the night sky. Would you like more details on it or to add
+        it to your cart?", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
+        "model": "claude-opus-4-7", "object": "chat.completion", "usage": {"completion_tokens":
+        119, "prompt_tokens": 2324, "total_tokens": 2443}}'
     headers: {}
     status:
       code: 200
@@ -5452,12 +5446,12 @@ interactions:
     body:
       string: '{"choices": [{"finish_reason": "stop", "index": 0, "message": {"content":
         "For a 15-year-old, I recommend the **Starsense Explorer Refractor Telescope**
-        \u2014 $349.95.\n\nIt''s a great fit for the 12\u201315 age range, offering
-        more advanced features than entry-level scopes while still being user-friendly.
-        Would you like more details or to add it to your cart?", "role": "assistant"}}],
-        "created": 0, "id": "chatcmpl-fixture", "model": "claude-opus-4-7", "object":
-        "chat.completion", "usage": {"completion_tokens": 98, "prompt_tokens": 2410,
-        "total_tokens": 2508}}'
+        \ud83d\udd2d\n\n- **Price:** $349.95\n- **Product ID:** 66VCHSJNUP\n\nIt''s
+        a capable, user-friendly scope with more reach than a starter model\u2014great
+        for someone ready to go deeper. Would you like more details on it or to add
+        it to your cart?", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
+        "model": "claude-opus-4-7", "object": "chat.completion", "usage": {"completion_tokens":
+        110, "prompt_tokens": 2410, "total_tokens": 2520}}'
     headers: {}
     status:
       code: 200
