@@ -125,7 +125,7 @@ class ChatAgentUI:
             gr.Markdown(f"# {config['title']}")
             gr.Markdown(config["description"])
 
-            chatbot = gr.Chatbot(height="70vh", type="messages")
+            chatbot = gr.Chatbot(height="70vh")
             textbox = gr.Textbox(
                 placeholder="Type a message...",
                 show_label=False,
