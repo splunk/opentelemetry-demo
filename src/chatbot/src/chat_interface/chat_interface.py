@@ -5,6 +5,7 @@
 
 import logging
 import os
+import re
 import uuid
 
 import gradio as gr
@@ -14,6 +15,7 @@ from genai.vcr_prompts import DEMO_PROMPTS, WORKSHOP_PROMPTS
 from pydantic import BaseModel
 
 chatbot_requests_counter = None
+_MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
 def init_metrics(meter):
@@ -32,6 +34,23 @@ class ChatUiConfig(BaseModel):
     timeout: int
     agentBaseUrl: str
     rootPath: str = ""
+
+
+def _public_image_markdown(text, request: gr.Request):
+    """Point markdown images at the shop origin so /chatbot root_path works."""
+    headers = getattr(request, "headers", None) or {}
+    host = headers.get("x-forwarded-host") or headers.get("host")
+    proto = headers.get("x-forwarded-proto") or "https"
+    if not host:
+        return text
+
+    def _abs(match):
+        alt, url = match.group(1), match.group(2)
+        if url.startswith("/"):
+            url = f"{proto}://{host.split(',')[0].strip()}{url}"
+        return f"![{alt}]({url})"
+
+    return _MD_IMAGE.sub(_abs, text)
 
 
 class ChatAgentUI:
@@ -102,7 +121,9 @@ class ChatAgentUI:
             if not message:
                 return "", history
             history = list(history or [])
-            reply = self.chat_with_agent(message, history, request)
+            reply = _public_image_markdown(
+                self.chat_with_agent(message, history, request), request
+            )
             history.append({"role": "user", "content": message})
             history.append({"role": "assistant", "content": reply})
             return "", history
@@ -113,7 +134,9 @@ class ChatAgentUI:
             message = (message or "").strip()
             if not message:
                 return "", []
-            reply = self.chat_with_agent(message, [], request)
+            reply = _public_image_markdown(
+                self.chat_with_agent(message, [], request), request
+            )
             return "", [
                 {"role": "user", "content": message},
                 {"role": "assistant", "content": reply},
@@ -125,7 +148,7 @@ class ChatAgentUI:
             gr.Markdown(f"# {config['title']}")
             gr.Markdown(config["description"])
 
-            chatbot = gr.Chatbot(height="70vh")
+            chatbot = gr.Chatbot(height="70vh", sanitize_html=False)
             textbox = gr.Textbox(
                 placeholder="Type a message...",
                 show_label=False,
