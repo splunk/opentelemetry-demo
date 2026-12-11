@@ -9,6 +9,7 @@ data:
   local-file: |
     /* eslint-disable no-console */
     const { execFileSync } = require('child_process');
+    const { randomUUID } = require('crypto');
     const puppeteer = require('puppeteer');
 
     // Debug logging flag (set via DEBUG_LOGGING env var)
@@ -430,6 +431,29 @@ data:
     const QUICK_PROMPT_INTERVAL_MS = parseInt(process.env.QUICK_PROMPT_INTERVAL_MS || '300000', 10);
     let lastQuickPromptTime = 0;
 
+    // Agent / chatbot chat — Tim's Locust ask_agent, from this Puppeteer
+    // cycle. Default is the Gradio UI at /chatbot/ (same path as a shopper
+    // clicking Chat). If that fails, POST in-cluster to agent /prompt
+    // (the Locust API). Prompts match VCR cassettes + chatbot samples and
+    // rotate in order every 30s. When flagd aiRunawayAgent is on (int > 0),
+    // every chat uses the recorded products prompt so the runaway cassette
+    // is exercised; the agent itself still reads the same flag.
+    const AGENT_CHAT_ENABLED = (process.env.AGENT_CHAT || 'true').toLowerCase() !== 'false';
+    const AGENT_CHAT_MODE = (process.env.AGENT_CHAT_MODE || 'ui').toLowerCase();
+    const AGENT_CHAT_INTERVAL_MS = parseInt(process.env.AGENT_CHAT_INTERVAL_MS || '30000', 10);
+    const AGENT_ENDPOINT = process.env.AGENT_ENDPOINT || 'agent';
+    const AGENT_PORT = process.env.AGENT_PORT || '8010';
+    const AGENT_CHAT_TIMEOUT_MS = parseInt(process.env.AGENT_CHAT_TIMEOUT_MS || '30000', 10);
+    const AGENT_PROMPTS = [
+      'Show all available products in the store.',
+      'What currencies are supported by the Astronomy Shop?',
+      'What current promotions are available on binoculars?',
+    ];
+    const AGENT_RUNAWAY_PROMPT = AGENT_PROMPTS[0];
+    let lastAgentChatTime = 0;
+    let nextAgentPromptIndex = 0;
+    let agentChatInFlight = false;
+
     // Shipping API — random interval between 34s and 1m45s
     const SHIPPING_MIN_MS = parseInt(process.env.SHIPPING_MIN_MS || '34000', 10);
     const SHIPPING_MAX_MS = parseInt(process.env.SHIPPING_MAX_MS || '105000', 10);
@@ -470,6 +494,129 @@ data:
         if (debugEnabled) console.log(`[DEBUG] Shipping response: ${result.body}`);
       } catch (e) {
         console.log(`⚠️ Shipping info fetch failed: ${e.message}`);
+      }
+    }
+
+    function nextDefaultAgentPrompt() {
+      const prompt = AGENT_PROMPTS[nextAgentPromptIndex % AGENT_PROMPTS.length];
+      nextAgentPromptIndex += 1;
+      return prompt;
+    }
+
+    /**
+     * Default: rotate the three VCR-safe prompts in order.
+     * aiRunawayAgent on (variant 20): force the products prompt that the
+     * runaway cassette was recorded against. Flag is integer (0/20), same
+     * as the agent service.
+     */
+    async function pickAgentPrompt() {
+      const runaway = await getFlag('aiRunawayAgent', 0);
+      if (Number(runaway) > 0) {
+        console.log(`💬 aiRunawayAgent on (variant=${runaway}); using runaway VCR prompt`);
+        return AGENT_RUNAWAY_PROMPT;
+      }
+      return nextDefaultAgentPrompt();
+    }
+
+    /** Locust ask_agent: POST http://agent:8010/prompt from inside the cluster. */
+    async function askAgentApi(prompt, sessionId) {
+      const url = `http://${AGENT_ENDPOINT}:${AGENT_PORT}/prompt`;
+      console.log(`💬 Agent API ${url} session=${sessionId}: "${prompt}"`);
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: prompt, session_id: sessionId, history: [] }),
+        signal: AbortSignal.timeout(AGENT_CHAT_TIMEOUT_MS),
+      });
+      const body = await resp.text();
+      console.log(`💬 Agent API: HTTP ${resp.status} (${body.length} bytes)`);
+      if (!resp.ok) {
+        throw new Error(`agent /prompt HTTP ${resp.status}`);
+      }
+    }
+
+    /** Wait until Gradio shows an assistant bubble (or an Error:) after submit. */
+    async function waitForChatbotReply(page, prompt, timeoutMs) {
+      const handle = await page.waitForFunction(
+        (userPrompt) => {
+          const body = (document.body && document.body.innerText) || '';
+          const errMatch = body.match(/Error:\s*[^\n]{0,240}/);
+          if (errMatch && /HTTP|500|agent|timeout|Failed|fetch/i.test(errMatch[0])) {
+            return { ok: false, snippet: errMatch[0] };
+          }
+          const candidates = Array.from(
+            document.querySelectorAll(
+              '.bot, .message.bot, [data-testid="bot"], .assistant, .chatbot .message, .prose'
+            )
+          )
+            .map((n) => (n.innerText || '').trim())
+            .filter((t) => t && t !== userPrompt && !t.startsWith(userPrompt));
+          if (candidates.length) {
+            const snippet = candidates[candidates.length - 1].slice(0, 240);
+            if (/^Error:/i.test(snippet)) {
+              return { ok: false, snippet };
+            }
+            return { ok: true, snippet };
+          }
+          return false;
+        },
+        { timeout: timeoutMs, polling: 400 },
+        prompt
+      );
+      return handle.jsonValue();
+    }
+
+    /** Product-review style: drive Gradio Chat at /chatbot/ in the shopper browser. */
+    async function askAgentUi(page, prompt) {
+      const url = new URL('chatbot/', buildBaseUrl()).toString();
+      console.log(`💬 Opening chatbot UI ${url}: "${prompt}"`);
+      await page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 });
+      const textarea = await page.waitForSelector('textarea', { timeout: 15000, visible: true });
+      await textarea.click({ clickCount: 3 });
+      await textarea.type(prompt, { delay: 15 });
+      await page.keyboard.press('Enter');
+      const reply = await waitForChatbotReply(page, prompt, AGENT_CHAT_TIMEOUT_MS);
+      if (!reply.ok) {
+        throw new Error(`chatbot UI error: ${reply.snippet}`);
+      }
+      console.log(`💬 Chatbot UI reply: ${reply.snippet}`);
+    }
+
+    async function askShopAgent(page) {
+      if (!AGENT_CHAT_ENABLED) return;
+      if (agentChatInFlight) {
+        if (debugEnabled) {
+          console.log('[DEBUG] Skipping agent chat (previous still in flight)');
+        }
+        return;
+      }
+      const now = Date.now();
+      if (now - lastAgentChatTime < AGENT_CHAT_INTERVAL_MS) {
+        if (debugEnabled) {
+          console.log(`[DEBUG] Skipping agent chat (next in ${Math.round((AGENT_CHAT_INTERVAL_MS - (now - lastAgentChatTime)) / 1000)}s)`);
+        }
+        return;
+      }
+      agentChatInFlight = true;
+      lastAgentChatTime = now;
+      try {
+        const prompt = await pickAgentPrompt();
+        const sessionId = randomUUID();
+        if (AGENT_CHAT_MODE !== 'api') {
+          try {
+            await askAgentUi(page, prompt);
+            return;
+          } catch (e) {
+            console.log(`⚠️ Chatbot UI failed (${e.message}); falling back to agent /prompt`);
+          }
+        }
+        try {
+          await askAgentApi(prompt, sessionId);
+        } catch (e) {
+          console.log(`⚠️ Agent chat failed: ${e.message}`);
+        }
+      } finally {
+        agentChatInFlight = false;
       }
     }
 
@@ -652,6 +799,7 @@ data:
         // ordering entirely (the frustrated user never checks out).
         if (angry) {
           await fetchShippingInfo(page);
+          await askShopAgent(page);
           return;
         }
 
@@ -683,6 +831,7 @@ data:
 
         // Periodic shipping info fetch (every 2 minutes, gated by SHIPPING_API)
         await fetchShippingInfo(page);
+        await askShopAgent(page);
       } finally {
         console.log('🧹 Cleaning up page resources...');
         try {
@@ -797,6 +946,22 @@ spec:
               name: workshop-secret
               key: shipping_api
               optional: true
+        # Agent / chatbot: Gradio /chatbot/ (like product-review quick
+        # prompts) with in-cluster POST /prompt fallback (Tim Locust).
+        # Rotates the three VCR prompts every 30s, one in flight, and
+        # waits for an assistant reply (not a blind 8s). When flagd
+        # aiRunawayAgent is on, every chat uses the products prompt.
+        # AGENT_CHAT=false to disable. AGENT_CHAT_MODE=api to skip the UI.
+        - name: AGENT_CHAT
+          value: "true"
+        - name: AGENT_CHAT_MODE
+          value: "ui"
+        - name: AGENT_CHAT_INTERVAL_MS
+          value: "30000"
+        - name: AGENT_ENDPOINT
+          value: "agent"
+        - name: AGENT_PORT
+          value: "8010"
         # Throttle-demo: fraction of orders placed in a non-USD currency to
         # drive the cross-border path in order-validation. Default 0
         # (USD-only). Tune up to ~0.10 for visible non-USD signal in APM.

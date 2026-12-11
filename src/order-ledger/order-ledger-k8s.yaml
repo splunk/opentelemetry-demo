@@ -89,6 +89,11 @@ spec:
         # Splunk Java agent (baked into the image).
         - name: JAVA_TOOL_OPTIONS
           value: -javaagent:/usr/src/app/splunk-otel-javaagent-csa.jar
+        # Fleet Management → Instrumentation (OpAMP via collector :4320, not OTLP).
+        - name: SPLUNK_OPAMP_ENABLED
+          value: "true"
+        - name: SPLUNK_OPAMP_ENDPOINT
+          value: http://splunk-otel-collector-agent:4320/v1/opamp
         # Correlate DB queries with APM traces (DB Query Performance <-> APM).
         # https://help.splunk.com/en/splunk-observability-cloud/monitor-databases/correlate-database-queries-with-splunk-apm-traces/correlate-database-queries-with-java-traces
         - name: OTEL_INSTRUMENTATION_SPLUNK_JDBC_ENABLED

@@ -8,21 +8,34 @@
 #
 # Version: 2.0.9
 #
-# Requires: splunk-otel-collector-chart >= 0.157.0
+# Requires: splunk-otel-collector-chart >= 0.162.1
 #   (0.157.0 renamed the kubeletstats receiver to kubelet_stats and ships the
-#    postgresql receiver query-sample fix this config relies on; older charts
-#    fail schema validation on kubelet_stats.)
+#    postgresql receiver query-sample fix this config relies on. 0.162.1 adds
+#    remoteManagement / OpAMP Bridge so the agent + cluster-receiver report in
+#    Splunk Observability Fleet Management.)
 #
 # Deploy:
 #   helm upgrade --install splunk-otel-collector \
 #     splunk-otel-collector-chart/splunk-otel-collector \
-#     --version 0.157.0 -n <namespace> \
+#     --version 0.162.1 -n <namespace> \
 #     -f splunk-astronomy-shop-2.0.9-values.yaml
 #
 # Note: at release time stage-values-with-header.sh stamps the release version
 #       onto the `# Version:` line above and injects Generated/Source provenance
 #       into the published asset copy; this in-repo file stays untouched.
 # =============================================================================
+# Report agent DaemonSet + cluster-receiver in Observability Fleet Management.
+# Inventory/health only — do not accept remote config or Helm upgrades will
+# preserve a live ConfigMap that overwrites this file's dbmon/SQL/flagd pipelines.
+remoteManagement:
+  enabled: true
+  opampBridge:
+    capabilities:
+      AcceptsRemoteConfig: false
+      ReportsEffectiveConfig: true
+      ReportsHealth: true
+      ReportsOwnMetrics: true
+
 clusterReceiver:
   extraEnvs:
   - name: WORKSHOP_REALM
