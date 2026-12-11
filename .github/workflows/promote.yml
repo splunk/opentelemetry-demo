@@ -92,6 +92,7 @@ jobs:
           echo "MANIFEST_DC_SHIM=${DOWNLOAD_DIR}/splunk-astronomy-shop-${VERSION}-dc-shim.yaml" >> $GITHUB_ENV
           echo "MANIFEST_SECUREAPP=${DOWNLOAD_DIR}/splunk-astronomy-shop-${VERSION}-secureapp.yaml" >> $GITHUB_ENV
           echo "MANIFEST_THROTTLE_DEMO=${DOWNLOAD_DIR}/splunk-astronomy-shop-${VERSION}-throttle-demo.yaml" >> $GITHUB_ENV
+          echo "MANIFEST_IBM_MQ=${DOWNLOAD_DIR}/splunk-astronomy-shop-${VERSION}-ibm-mq.yaml" >> $GITHUB_ENV
 
           echo "### Selected Configuration" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -145,6 +146,7 @@ jobs:
             "splunk-astronomy-shop-${VERSION}-dc-shim.yaml" \
             "splunk-astronomy-shop-${VERSION}-secureapp.yaml" \
             "splunk-astronomy-shop-${VERSION}-throttle-demo.yaml" \
+            "splunk-astronomy-shop-${VERSION}-ibm-mq.yaml" \
             "splunk-astronomy-shop-${VERSION}-values.yaml"; do
             if [ -f "${DOWNLOAD_DIR}/${FILE}" ]; then
               echo "| \`${FILE}\` | ✅ Downloaded |" >> $GITHUB_STEP_SUMMARY
@@ -207,6 +209,7 @@ jobs:
           [ -f "$MANIFEST_DC_SHIM" ] && echo "✅ DC-Shim manifest downloaded" >> $GITHUB_STEP_SUMMARY || echo "ℹ️ DC-Shim manifest not in release (optional)" >> $GITHUB_STEP_SUMMARY
           [ -f "$MANIFEST_SECUREAPP" ] && echo "✅ SecureApp manifest downloaded" >> $GITHUB_STEP_SUMMARY || echo "ℹ️ SecureApp manifest not in release (optional)" >> $GITHUB_STEP_SUMMARY
           [ -f "$MANIFEST_THROTTLE_DEMO" ] && echo "✅ Throttle-demo manifest downloaded" >> $GITHUB_STEP_SUMMARY || echo "ℹ️ Throttle-demo manifest not in release (optional)" >> $GITHUB_STEP_SUMMARY
+          [ -f "$MANIFEST_IBM_MQ" ] && echo "✅ IBM MQ manifest downloaded" >> $GITHUB_STEP_SUMMARY || echo "ℹ️ IBM MQ manifest not in release (optional)" >> $GITHUB_STEP_SUMMARY
 
           if [ $MISSING -eq 1 ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
@@ -235,6 +238,7 @@ jobs:
           [ -f "$MANIFEST_DC_SHIM" ] && cp "$MANIFEST_DC_SHIM" "$PROD_DIR/"
           [ -f "$MANIFEST_SECUREAPP" ] && cp "$MANIFEST_SECUREAPP" "$PROD_DIR/"
           [ -f "$MANIFEST_THROTTLE_DEMO" ] && cp "$MANIFEST_THROTTLE_DEMO" "$PROD_DIR/"
+          [ -f "$MANIFEST_IBM_MQ" ] && cp "$MANIFEST_IBM_MQ" "$PROD_DIR/"
 
           echo "✅ Copied to \`$PROD_DIR/\`" >> $GITHUB_STEP_SUMMARY
 
@@ -269,6 +273,7 @@ jobs:
           [ -f "$MANIFEST_DC_SHIM" ] && cp "$MANIFEST_DC_SHIM" "$V3_DEPLOY_DIR/"
           [ -f "$MANIFEST_SECUREAPP" ] && cp "$MANIFEST_SECUREAPP" "$V3_DEPLOY_DIR/"
           [ -f "$MANIFEST_THROTTLE_DEMO" ] && cp "$MANIFEST_THROTTLE_DEMO" "$V3_DEPLOY_DIR/"
+          [ -f "$MANIFEST_IBM_MQ" ] && cp "$MANIFEST_IBM_MQ" "$V3_DEPLOY_DIR/"
 
           # Replace latest
           rm -rf "$V3_LATEST_DIR"
@@ -295,6 +300,7 @@ jobs:
           [ -f "$MANIFEST_DC_SHIM" ] && cp "$MANIFEST_DC_SHIM" "$V4_DEPLOY_DIR/"
           [ -f "$MANIFEST_SECUREAPP" ] && cp "$MANIFEST_SECUREAPP" "$V4_DEPLOY_DIR/"
           [ -f "$MANIFEST_THROTTLE_DEMO" ] && cp "$MANIFEST_THROTTLE_DEMO" "$V4_DEPLOY_DIR/"
+          [ -f "$MANIFEST_IBM_MQ" ] && cp "$MANIFEST_IBM_MQ" "$V4_DEPLOY_DIR/"
 
           # Replace latest
           rm -rf "$V4_LATEST_DIR"
@@ -459,6 +465,7 @@ jobs:
           [ -f "$MANIFEST_DC_SHIM" ] && cp "$MANIFEST_DC_SHIM" "$WORKSHOP_DIR/splunk-astronomy-shop-latest-dc-shim.yaml"
           [ -f "$MANIFEST_SECUREAPP" ] && cp "$MANIFEST_SECUREAPP" "$WORKSHOP_DIR/splunk-astronomy-shop-latest-secureapp.yaml"
           [ -f "$MANIFEST_THROTTLE_DEMO" ] && cp "$MANIFEST_THROTTLE_DEMO" "$WORKSHOP_DIR/splunk-astronomy-shop-latest-throttle-demo.yaml"
+          [ -f "$MANIFEST_IBM_MQ" ] && cp "$MANIFEST_IBM_MQ" "$WORKSHOP_DIR/splunk-astronomy-shop-latest-ibm-mq.yaml"
 
           # Values file lands under workshop/k3s/ per convention above.
           cp "$VALUES" "$WORKSHOP_VALUES_DIR/splunk-astronomy-shop-latest-values.yaml"
