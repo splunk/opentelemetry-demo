@@ -1,0 +1,183 @@
+# Templated at container start from Kubernetes env/secrets. Do not put real credentials here.
+# Metric names match opentelemetry-java-contrib ibm-mq-metrics (ibm.mq.*).
+taskSchedule:
+  numberOfThreads: 4
+  taskDelaySeconds: 20
+  initialDelaySeconds: 15
+
+queueManagers:
+  - name: "${MQ_QMGR_NAME}"
+    host: "${MQ_HOST}"
+    port: ${MQ_PORT}
+    maxActiveChannels: 200
+    transportType: "Client"
+    channelName: ${MQ_CHANNEL}
+    username: "${MQ_ADMIN_USER}"
+    password: "${MQ_ADMIN_PASSWORD}"
+
+    queueFilters:
+      include: ["*"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM", "AMQ"]
+
+    channelFilters:
+      include: ["*"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM"]
+
+    listenerFilters:
+      include: ["*"]
+      exclude: []
+
+    topicFilters:
+      include: ["#"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM", "$SYS"]
+
+  - name: "${MQ_QMGR2_NAME}"
+    host: "${MQ_HOST_QM2}"
+    port: ${MQ_PORT_QM2}
+    maxActiveChannels: 200
+    transportType: "Client"
+    channelName: ${MQ_CHANNEL}
+    username: "${MQ_ADMIN_USER}"
+    password: "${MQ_ADMIN_PASSWORD}"
+
+    queueFilters:
+      include: ["*"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM", "AMQ"]
+
+    channelFilters:
+      include: ["*"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM"]
+
+    listenerFilters:
+      include: ["*"]
+      exclude: []
+
+    topicFilters:
+      include: ["#"]
+      exclude:
+        - type: "STARTSWITH"
+          values: ["SYSTEM", "$SYS"]
+
+metrics:
+  "ibm.mq.message.retry.count":
+    enabled: true
+  "ibm.mq.status":
+    enabled: true
+  "ibm.mq.max.sharing.conversations":
+    enabled: true
+  "ibm.mq.current.sharing.conversations":
+    enabled: true
+  "ibm.mq.byte.received":
+    enabled: true
+  "ibm.mq.byte.sent":
+    enabled: true
+  "ibm.mq.buffers.received":
+    enabled: true
+  "ibm.mq.buffers.sent":
+    enabled: true
+  "ibm.mq.message.count":
+    enabled: true
+  "ibm.mq.open.input.count":
+    enabled: true
+  "ibm.mq.open.output.count":
+    enabled: true
+  # MQCMD_RESET_Q_STATS (destructive). Leave enabled for this toy QM; disable
+  # ibm.mq.high.queue.depth, ibm.mq.message.deq.count, and ibm.mq.message.enq.count
+  # together if you copy this config to a real queue manager.
+  "ibm.mq.high.queue.depth":
+    enabled: true
+  "ibm.mq.service.interval":
+    enabled: true
+  "ibm.mq.queue.depth.full.event":
+    enabled: true
+  "ibm.mq.queue.depth.high.event":
+    enabled: true
+  "ibm.mq.queue.depth.low.event":
+    enabled: true
+  "ibm.mq.expired.messages":
+    enabled: true
+  "ibm.mq.uncommitted.messages":
+    enabled: true
+  "ibm.mq.oldest.msg.age":
+    enabled: true
+  "ibm.mq.current.max.queue.filesize":
+    enabled: true
+  "ibm.mq.current.queue.filesize":
+    enabled: true
+  "ibm.mq.instances.per.client":
+    enabled: true
+  "ibm.mq.message.deq.count":
+    enabled: true
+  "ibm.mq.message.enq.count":
+    enabled: true
+  "ibm.mq.queue.depth":
+    enabled: true
+  "ibm.mq.service.interval.event":
+    enabled: true
+  "ibm.mq.reusable.log.size":
+    enabled: true
+  "ibm.mq.manager.active.channels":
+    enabled: true
+  "ibm.mq.restart.log.size":
+    enabled: true
+  "ibm.mq.max.queue.depth":
+    enabled: true
+  "ibm.mq.onqtime.short_period":
+    enabled: true
+  "ibm.mq.onqtime.long_period":
+    enabled: true
+  "ibm.mq.message.received.count":
+    enabled: true
+  "ibm.mq.message.sent.count":
+    enabled: true
+  "ibm.mq.max.instances":
+    enabled: true
+  "ibm.mq.connection.count":
+    enabled: true
+  "ibm.mq.manager.status":
+    enabled: true
+  "ibm.mq.heartbeat":
+    enabled: true
+  "ibm.mq.queue_manager.uptime":
+    enabled: true
+  "ibm.mq.archive.log.size":
+    enabled: true
+  "ibm.mq.manager.max.active.channels":
+    enabled: true
+  "ibm.mq.manager.statistics.interval":
+    enabled: true
+  "ibm.mq.publish.count":
+    enabled: true
+  "ibm.mq.subscription.count":
+    enabled: true
+  "ibm.mq.listener.status":
+    enabled: true
+  "ibm.mq.unauthorized.event":
+    enabled: true
+  "ibm.mq.manager.max.handles":
+    enabled: true
+  "ibm.mq.connection.errors":
+    enabled: true
+
+sslConnection:
+  trustStorePath: ""
+  trustStorePassword: ""
+  keyStorePath: ""
+  keyStorePassword: ""
+
+otlpExporter:
+  otel.metric.export.interval: ${OTEL_METRIC_EXPORT_INTERVAL}
+  otel.exporter.otlp.protocol: ${OTEL_EXPORTER_OTLP_PROTOCOL}
+  otel.exporter.otlp.endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+  otel.logs.exporter: none
+  otel.traces.exporter: none
