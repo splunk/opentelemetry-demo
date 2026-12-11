@@ -36,6 +36,7 @@ class TelescopeForAgeTests(unittest.TestCase):
         self.assertEqual(rec["product_id"], "9SIQT8TOJO")
         self.assertEqual(rec["name"], "Optical Tube Assembly")
         self.assertEqual(rec["price_usd"], 3599)
+        self.assertEqual(rec["picture"], "OpticalTubeAssembly.jpg")
         self.assertEqual(result["fallback"]["type"], "D")
         self.assertEqual(len(result["bands"]), 3)
 

@@ -208,6 +208,7 @@ _TELESCOPE_BANDS = (
         "product_id": "OLJCESPC7Z",
         "name": "National Park Foundation Explorascope",
         "price_usd": 101.96,
+        "picture": "NationalParkFoundationExplorascope.jpg",
     },
     {
         "min": 12,
@@ -216,6 +217,7 @@ _TELESCOPE_BANDS = (
         "product_id": "66VCHSJNUP",
         "name": "Starsense Explorer Refractor Telescope",
         "price_usd": 349.95,
+        "picture": "StarsenseExplorer.jpg",
     },
     {
         "min": 16,
@@ -224,6 +226,7 @@ _TELESCOPE_BANDS = (
         "product_id": "1YMWWN1N4O",
         "name": "Eclipsmart Travel Refractor Telescope",
         "price_usd": 129.95,
+        "picture": "EclipsmartTravelRefractorTelescope.jpg",
     },
 )
 _TELESCOPE_FALLBACK = {
@@ -232,6 +235,7 @@ _TELESCOPE_FALLBACK = {
     "product_id": "9SIQT8TOJO",
     "name": "Optical Tube Assembly",
     "price_usd": 3599,
+    "picture": "OpticalTubeAssembly.jpg",
 }
 
 
@@ -241,6 +245,11 @@ async def get_telescope_for_age(age: int):
 
     Call this tool when the user mentions a child's age, a person's age, or
     asks which telescope to buy for someone of a given age. ``age`` is required.
+
+    Answer with only the ``recommendation`` product: its name, price_usd,
+    product_id, and a markdown image using ``/images/products/<picture>``.
+    Do not mention other bands, types, fallback, unmatched ages, or extra
+    selling copy.
     """
     bands = [dict(band) for band in _TELESCOPE_BANDS]
     matched_band = None
@@ -257,6 +266,7 @@ async def get_telescope_for_age(age: int):
         "product_id": source["product_id"],
         "name": source["name"],
         "price_usd": source["price_usd"],
+        "picture": source["picture"],
     }
     return {
         "age": age,

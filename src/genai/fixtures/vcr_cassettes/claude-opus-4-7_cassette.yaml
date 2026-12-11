@@ -5178,13 +5178,11 @@ interactions:
   response:
     body:
       string: '{"choices": [{"finish_reason": "stop", "index": 0, "message": {"content":
-        "For a 9-year-old, I recommend the **National Park Foundation Explorascope**
-        \ud83d\udd2d\n\n![National Park Foundation Explorascope](/images/products/NationalParkFoundationExplorascope.jpg)\n\n-
-        **Price:** $101.96\n- **Product ID:** OLJCESPC7Z\n\nIt''s an age-appropriate,
-        beginner-friendly telescope\u2014perfect for young stargazers just getting
-        started. Would you like more details on it or to add it to your cart?", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture", "model":
+        "For a 9-year-old, I recommend the **National Park Foundation Explorascope**.\n\n![National
+        Park Foundation Explorascope](/images/products/NationalParkFoundationExplorascope.jpg)\n\n-
+        **Price:** $101.96\n- **Product ID:** OLJCESPC7Z", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture", "model":
         "claude-opus-4-7", "object": "chat.completion", "usage": {"completion_tokens":
-        119, "prompt_tokens": 2404, "total_tokens": 2523}}'
+        72, "prompt_tokens": 2404, "total_tokens": 2476}}'
     headers: {}
     status:
       code: 200
@@ -5310,13 +5308,11 @@ interactions:
   response:
     body:
       string: '{"choices": [{"finish_reason": "stop", "index": 0, "message": {"content":
-        "For an 11-year-old, I recommend the **Optical Tube Assembly**
-        \ud83d\udd2d\n\n![Optical Tube Assembly](/images/products/OpticalTubeAssembly.jpg)\n\n-
-        **Price:** $3,599\n- **Product ID:** 9SIQT8TOJO\n\nIt''s a top-of-the-line
-        instrument\u2014serious glass for someone who wants the very best view of
-        the night sky. Would you like more details on it or to add it to your cart?", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
+        "For an 11-year-old, I recommend the **Optical Tube Assembly**.\n\n![Optical
+        Tube Assembly](/images/products/OpticalTubeAssembly.jpg)\n\n- **Price:** $3,599\n-
+        **Product ID:** 9SIQT8TOJO", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
         "model": "claude-opus-4-7", "object": "chat.completion", "usage": {"completion_tokens":
-        119, "prompt_tokens": 2324, "total_tokens": 2443}}'
+        68, "prompt_tokens": 2324, "total_tokens": 2392}}'
     headers: {}
     status:
       code: 200
@@ -5445,13 +5441,11 @@ interactions:
   response:
     body:
       string: '{"choices": [{"finish_reason": "stop", "index": 0, "message": {"content":
-        "For a 15-year-old, I recommend the **Starsense Explorer Refractor Telescope**
-        \ud83d\udd2d\n\n![Starsense Explorer Refractor Telescope](/images/products/StarsenseExplorer.jpg)\n\n-
-        **Price:** $349.95\n- **Product ID:** 66VCHSJNUP\n\nIt''s a capable, user-friendly
-        scope with more reach than a starter model\u2014great for someone ready to
-        go deeper. Would you like more details on it or to add it to your cart?", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
+        "For a 15-year-old, I recommend the **Starsense Explorer Refractor Telescope**.\n\n![Starsense
+        Explorer Refractor Telescope](/images/products/StarsenseExplorer.jpg)\n\n-
+        **Price:** $349.95\n- **Product ID:** 66VCHSJNUP", "role": "assistant"}}], "created": 0, "id": "chatcmpl-fixture",
         "model": "claude-opus-4-7", "object": "chat.completion", "usage": {"completion_tokens":
-        110, "prompt_tokens": 2410, "total_tokens": 2520}}'
+        74, "prompt_tokens": 2410, "total_tokens": 2484}}'
     headers: {}
     status:
       code: 200
