@@ -7,7 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git python3 ca-
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
-COPY scripts/fetch-ibm-mq-metrics.sh /tmp/fetch-ibm-mq-metrics.sh
+# CI docker context is the repo root (prod-build-images.yml context: .).
+COPY src/ibm-mq-datagen/scripts/fetch-ibm-mq-metrics.sh /tmp/fetch-ibm-mq-metrics.sh
 # Clone into a subdirectory. fetch-ibm-mq-metrics.sh does `rm -rf $CONTRIB_SRC`
 # on first checkout; that must not be WORKDIR or later `./gradlew` is gone.
 ENV CONTRIB_SRC=/src/contrib
@@ -34,8 +35,8 @@ WORKDIR /app
 
 COPY --from=build --chown=10001:10001 /tmp/ibm-mq-metrics-all.jar /app/ibm-mq-metrics-all.jar
 COPY --from=build --chown=10001:10001 /tmp/com.ibm.mq.allclient.jar /app/com.ibm.mq.allclient.jar
-COPY --chown=10001:10001 docker-entrypoint.sh /app/docker-entrypoint.sh
-COPY --chown=10001:10001 config/monitor-config.yml.template /app/config.yml.template
+COPY --chown=10001:10001 src/ibm-mq-datagen/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --chown=10001:10001 src/ibm-mq-datagen/config/monitor-config.yml.template /app/config.yml.template
 
 RUN chmod 0755 /app/docker-entrypoint.sh
 
