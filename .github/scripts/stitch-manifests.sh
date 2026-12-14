@@ -13,6 +13,7 @@
 #   - No group    → main manifest (splunk-astronomy-shop-X.X.X.yaml)
 #   - group: lambda  → splunk-astronomy-shop-X.X.X-lambda.yaml
 #   - group: dc-shim → splunk-astronomy-shop-X.X.X-dc-shim.yaml
+#   - group: ibm-mq  → splunk-astronomy-shop-X.X.X-ibm-mq.yaml
 #
 # To add a new service, edit services.yaml instead of this script
 
