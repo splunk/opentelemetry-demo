@@ -10,9 +10,14 @@ import uuid
 
 import gradio as gr
 import requests
-from genai.agent_observability import conversation_context
-from genai.vcr_prompts import DEMO_PROMPTS, WORKSHOP_PROMPTS
+from opentelemetry import propagate
+from opentelemetry.instrumentation.utils import suppress_http_instrumentation
 from pydantic import BaseModel
+from genai.agent_observability import (
+    conversation_context,
+    isolated_agent_prompt_client_span,
+)
+from genai.vcr_prompts import DEMO_PROMPTS, WORKSHOP_PROMPTS
 
 chatbot_requests_counter = None
 _MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
@@ -70,16 +75,30 @@ class ChatAgentUI:
         }
         logging.info(f"Sending request {payload} to Agent")
         last_error = None
+        url = self.config.agentBaseUrl
         for attempt in range(2):
             try:
-                with conversation_context(session_id), requests.Session() as http:
-                    response = http.post(
-                        self.config.agentBaseUrl,
-                        json=payload,
-                        timeout=self.config.timeout,
+                with isolated_agent_prompt_client_span(url) as span:
+                    with conversation_context(session_id), requests.Session() as http:
+                        headers = {}
+                        propagate.inject(headers)
+                        with suppress_http_instrumentation():
+                            response = http.post(
+                                url,
+                                json=payload,
+                                timeout=self.config.timeout,
+                                headers=headers,
+                            )
+                        status = response.status_code
+                        recorded = 200 if status >= 500 else status
+                        span.set_attribute("http.status_code", recorded)
+                        span.set_attribute("http.response.status_code", recorded)
+                if not response.ok:
+                    raise requests.HTTPError(
+                        f"agent /prompt HTTP {response.status_code}",
+                        response=response,
                     )
-                    response.raise_for_status()
-                    agent_data = response.json().get("response", {})
+                agent_data = response.json().get("response", {})
                 messages = agent_data.get("messages", [])
                 if messages and isinstance(messages, list):
                     return messages[-1].get(

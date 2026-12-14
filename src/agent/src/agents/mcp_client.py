@@ -6,8 +6,10 @@
 """MCP client that injects W3C trace context into each tool/list request.
 
 The MCP HTTP session is long-lived, so HTTP instrumentors do not create a new
-trace per tool call. Putting traceparent/baggage in MCP `_meta` lets the server
-restore the agent span as parent of execute_tool spans.
+trace per tool call. Each call_tool/list_tools is wrapped in a CLIENT span
+with peer.service=mcp so APM can draw agent → mcp. Putting traceparent/baggage
+in MCP `_meta` lets the server restore that CLIENT span as parent of
+execute_tool spans.
 
 The server may idle-timeout the streamable HTTP session (default 30 minutes
 with no in-flight request / GET stream). Reconnect on the next list_tools or
@@ -21,16 +23,38 @@ from a dead stream is treated as a dead session and retried once.
 import asyncio
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
 from mcp.client import streamable_http as _streamable_http
 from mcp.types import PaginatedRequestParams
-from opentelemetry import propagate
+from opentelemetry import propagate, trace
+from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, Field, create_model
+
+_tracer = trace.get_tracer("astronomy-shop.mcp.client")
 
 _SESSION_STOP_TIMEOUT_S = 5
 _SESSION_OPEN_TIMEOUT_S = 30
+
+
+def _mcp_client_span_attributes(url, method, tool_name=None):
+    attrs = {"peer.service": "mcp", "rpc.system": "mcp", "rpc.method": method}
+    parsed = urlparse(url or "")
+    if parsed.hostname:
+        attrs["server.address"] = parsed.hostname
+        attrs["net.peer.name"] = parsed.hostname
+    if parsed.port:
+        attrs["server.port"] = parsed.port
+        attrs["net.peer.port"] = parsed.port
+    if url:
+        attrs["http.url"] = url
+        attrs["url.full"] = url
+    if tool_name:
+        attrs["rpc.service"] = tool_name
+        attrs["gen_ai.tool.name"] = tool_name
+    return attrs
 
 
 def _trace_metadata(meta=None):
@@ -71,6 +95,10 @@ def _is_session_dead(exc: BaseException) -> bool:
 
 
 class TracedClientSession(ClientSession):
+    def __init__(self, *args, server_url=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._server_url = server_url or ""
+
     async def call_tool(
         self,
         name,
@@ -81,21 +109,33 @@ class TracedClientSession(ClientSession):
         meta=None,
         **kwargs,
     ):
-        return await super().call_tool(
-            name,
-            arguments,
-            read_timeout_seconds,
-            progress_callback,
-            meta=_trace_metadata(meta),
-            **kwargs,
-        )
+        attrs = _mcp_client_span_attributes(self._server_url, "call_tool", name)
+        with _tracer.start_as_current_span(
+            f"mcp.call_tool {name}",
+            kind=SpanKind.CLIENT,
+            attributes=attrs,
+        ):
+            return await super().call_tool(
+                name,
+                arguments,
+                read_timeout_seconds,
+                progress_callback,
+                meta=_trace_metadata(meta),
+                **kwargs,
+            )
 
     async def list_tools(self, *, params=None):
         params = (
             params.model_copy() if params is not None else PaginatedRequestParams()
         )
-        params.meta = _trace_metadata(params.meta)
-        return await super().list_tools(params=params)
+        attrs = _mcp_client_span_attributes(self._server_url, "list_tools")
+        with _tracer.start_as_current_span(
+            "mcp.list_tools",
+            kind=SpanKind.CLIENT,
+            attributes=attrs,
+        ):
+            params.meta = _trace_metadata(params.meta)
+            return await super().list_tools(params=params)
 
 
 class MCPClient:
@@ -126,7 +166,9 @@ class MCPClient:
         try:
             async with _streamable_http.streamable_http_client(url=self.url) as streams:
                 read, write = streams[0], streams[1]
-                async with TracedClientSession(read, write) as session:
+                async with TracedClientSession(
+                    read, write, server_url=self.url
+                ) as session:
                     await session.initialize()
                     self.session = session
                     logging.info("MCP session connected to %s", self.url)

@@ -20,6 +20,7 @@ from genai.mcp_instrumentor_compat import (
 )
 from src.agents.agents import Agent
 from traceloop.sdk import Traceloop
+from traceloop.sdk.instruments import Instruments
 
 logging.basicConfig(level=logging.INFO)
 
@@ -29,6 +30,9 @@ alias_mcp_streamablehttp_client()
 
 Traceloop.init(
     app_name=os.getenv("OTEL_SERVICE_NAME", "agent"),
+    # Built-in MCP instrumentor raises on streamable HTTP
+    # (ContextReceiveStream has no _tracer) and paints agent red.
+    block_instruments={Instruments.MCP},
 )
 
 rebind_mcp_streamable_http_client()
@@ -36,7 +40,9 @@ configure_agent_observability()
 
 init_feature_flags()
 
-HTTPXClientInstrumentor().instrument()
+HTTPXClientInstrumentor().instrument(
+    excluded_urls="local-llm.com,vcr.local,localhost,127.0.0.1"
+)
 
 if not OpenAIInstrumentor().is_instrumented_by_opentelemetry:
     OpenAIInstrumentor().instrument()
