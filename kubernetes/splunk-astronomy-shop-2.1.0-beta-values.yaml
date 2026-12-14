@@ -36,11 +36,19 @@
 #       onto the `# Version:` line above and injects Generated/Source provenance
 #       into the published asset copy; this in-repo file stays untouched.
 # =============================================================================
+# Chart 0.165.0+ defaults host/kubelet/k8s-cluster/self-metrics to 1m.
+# Keep the pre-0.165 10s cadence so workshop dashboards and detectors stay dense.
+defaultCollectionInterval: 10s
+
 # Report agent DaemonSet + cluster-receiver in Observability Fleet Management.
-# Inventory/health only — do not accept remote config or Helm upgrades will
-# preserve a live ConfigMap that overwrites this file's dbmon/SQL/flagd pipelines.
+# Inventory/health only — do not accept remote config. Chart default
+# upgradeStrategy is preserve, which keeps a live ConfigMap across helm
+# upgrades (0.163.1 HEC keys crashed collector 0.166.0). resetFromHelm
+# rewrites agent/cluster-receiver ConfigMaps from this file on each upgrade.
 remoteManagement:
   enabled: true
+  collectorConfig:
+    upgradeStrategy: resetFromHelm
   opampBridge:
     capabilities:
       AcceptsRemoteConfig: false

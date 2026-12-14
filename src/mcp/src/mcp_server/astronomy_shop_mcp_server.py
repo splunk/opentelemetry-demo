@@ -34,6 +34,7 @@ class AstronomyShopMcp:
         self.mcp.tool("get_recommendations")(tools.get_recommendations)
         self.mcp.tool("get_shipping_quote")(tools.get_shipping_quote)
         self.mcp.tool("get_supported_currencies")(tools.get_supported_currencies)
+        self.mcp.tool("get_telescope_for_age")(tools.get_telescope_for_age)
         self.mcp.tool("list_products")(tools.list_products)
 
     def run(self):

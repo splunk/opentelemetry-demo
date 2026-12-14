@@ -136,3 +136,10 @@ spec:
             path: /health
             port: 8080
           periodSeconds: 15
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 postgresql 5432; do echo waiting for postgresql; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-postgresql

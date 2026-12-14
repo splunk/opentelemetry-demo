@@ -104,4 +104,10 @@ spec:
         - until nc -z -v -w30 kafka 9092; do echo waiting for kafka; sleep 2; done;
         image: busybox:latest
         name: wait-for-kafka
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 postgresql 5432; do echo waiting for postgresql; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-postgresql
       volumes: null

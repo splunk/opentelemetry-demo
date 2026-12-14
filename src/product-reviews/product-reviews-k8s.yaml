@@ -102,4 +102,23 @@ spec:
           limits:
             memory: 500Mi
         volumeMounts: null
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 postgresql 5432; do echo waiting for postgresql; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-postgresql
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 llm 8000; do echo waiting for llm; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-llm
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 product-catalog 8080; do echo waiting for product-catalog; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-product-catalog
       volumes: null

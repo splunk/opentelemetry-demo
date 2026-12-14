@@ -153,4 +153,18 @@ spec:
           limits:
             memory: 500Mi
         volumeMounts: null
+      initContainers:
+      # mcp → frontend; do not wait for chatbot (chatbot waits for this agent).
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 mcp 8011; do echo waiting for mcp; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-mcp
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 llm 8000; do echo waiting for llm; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-llm
       volumes: null

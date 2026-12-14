@@ -8,7 +8,11 @@ import asyncio
 import logging
 
 from dotenv import load_dotenv
-from genai.agent_observability import configure_agent_observability
+from genai.agent_observability import (
+    ClearAgentPromptClientErrorProcessor,
+    agent_prompt_request_hook,
+    configure_agent_observability,
+)
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
     OTLPMetricExporter,
@@ -42,13 +46,16 @@ def _configure_telemetry() -> None:
     init_metrics(metrics.get_meter(__name__))
 
     tracer_provider = TracerProvider(meter_provider=meter_provider)
+    tracer_provider.add_span_processor(ClearAgentPromptClientErrorProcessor())
     tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(tracer_provider)
 
     configure_agent_observability()
 
-    RequestsInstrumentor().instrument()
-    HTTPXClientInstrumentor().instrument()
+    RequestsInstrumentor().instrument(request_hook=agent_prompt_request_hook)
+    HTTPXClientInstrumentor().instrument(
+        excluded_urls="localhost,127.0.0.1,0.0.0.0,gradio_api"
+    )
 
 
 _configure_telemetry()

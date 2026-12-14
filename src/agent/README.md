@@ -132,6 +132,7 @@ When `MCP_ENABLED` is `False`, the agent uses built-in tools from `src/shared/to
 - `get_supported_currencies()` - lists supported currencies.
 - `get_recommendations(product_id)` - gets product recommendations.
 - `get_shipping_quote(items, currency_code, address)` - gets a shipping quote.
+- `get_telescope_for_age(age)` - recommends a telescope for an age in years (Type D if no band matches).
 
 These tools call the frontend API through `APPLICATION_ENDPOINT`.
 

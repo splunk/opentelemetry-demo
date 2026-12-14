@@ -127,4 +127,11 @@ spec:
           limits:
             memory: 500Mi
         volumeMounts: null
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 agent 8010; do echo waiting for agent; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-agent
       volumes: null

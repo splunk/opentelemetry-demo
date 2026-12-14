@@ -80,4 +80,11 @@ spec:
           limits:
             memory: 20Mi
         volumeMounts: null
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 quote 8080; do echo waiting for quote; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-quote
       volumes: null

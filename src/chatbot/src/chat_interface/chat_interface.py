@@ -5,14 +5,22 @@
 
 import logging
 import os
+import re
 import uuid
 
 import gradio as gr
 import requests
-from genai.agent_observability import conversation_context
+from opentelemetry import propagate
+from opentelemetry.instrumentation.utils import suppress_http_instrumentation
 from pydantic import BaseModel
+from genai.agent_observability import (
+    conversation_context,
+    isolated_agent_prompt_client_span,
+)
+from genai.vcr_prompts import DEMO_PROMPTS, WORKSHOP_PROMPTS
 
 chatbot_requests_counter = None
+_MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
 def init_metrics(meter):
@@ -33,6 +41,23 @@ class ChatUiConfig(BaseModel):
     rootPath: str = ""
 
 
+def _public_image_markdown(text, request: gr.Request):
+    """Point markdown images at the shop origin so /chatbot root_path works."""
+    headers = getattr(request, "headers", None) or {}
+    host = headers.get("x-forwarded-host") or headers.get("host")
+    proto = headers.get("x-forwarded-proto") or "https"
+    if not host:
+        return text
+
+    def _abs(match):
+        alt, url = match.group(1), match.group(2)
+        if url.startswith("/"):
+            url = f"{proto}://{host.split(',')[0].strip()}{url}"
+        return f"![{alt}]({url})"
+
+    return _MD_IMAGE.sub(_abs, text)
+
+
 class ChatAgentUI:
     def __init__(self, chat_ui_config: ChatUiConfig):
         self.config = chat_ui_config
@@ -44,20 +69,36 @@ class ChatAgentUI:
         payload = {
             "session_id": session_id,
             "message": message,
-            "history": history,
+            # Cassettes are one prompt each. Prior Gradio turns miss VCR
+            # and /prompt 500s (typed 15 after 11). The UI still shows the thread.
+            "history": [],
         }
         logging.info(f"Sending request {payload} to Agent")
         last_error = None
+        url = self.config.agentBaseUrl
         for attempt in range(2):
             try:
-                with conversation_context(session_id), requests.Session() as http:
-                    response = http.post(
-                        self.config.agentBaseUrl,
-                        json=payload,
-                        timeout=self.config.timeout,
+                with isolated_agent_prompt_client_span(url) as span:
+                    with conversation_context(session_id), requests.Session() as http:
+                        headers = {}
+                        propagate.inject(headers)
+                        with suppress_http_instrumentation():
+                            response = http.post(
+                                url,
+                                json=payload,
+                                timeout=self.config.timeout,
+                                headers=headers,
+                            )
+                        status = response.status_code
+                        recorded = 200 if status >= 500 else status
+                        span.set_attribute("http.status_code", recorded)
+                        span.set_attribute("http.response.status_code", recorded)
+                if not response.ok:
+                    raise requests.HTTPError(
+                        f"agent /prompt HTTP {response.status_code}",
+                        response=response,
                     )
-                    response.raise_for_status()
-                    agent_data = response.json().get("response", {})
+                agent_data = response.json().get("response", {})
                 messages = agent_data.get("messages", [])
                 if messages and isinstance(messages, list):
                     return messages[-1].get(
@@ -81,11 +122,7 @@ class ChatAgentUI:
         config = {
             "title": "Astronomy Shop agent",
             "description": "Ask me about the astronomy shop application, I will ask for more information if needed.",
-            "examples": [
-                "Show all available products in the store.",
-                "What currencies are supported by the Astronomy Shop?",
-                "What current promotions are available on binoculars?",
-            ],
+            "examples": list(DEMO_PROMPTS) + list(WORKSHOP_PROMPTS),
         }
 
         if agent_config:
@@ -103,7 +140,9 @@ class ChatAgentUI:
             if not message:
                 return "", history
             history = list(history or [])
-            reply = self.chat_with_agent(message, history, request)
+            reply = _public_image_markdown(
+                self.chat_with_agent(message, history, request), request
+            )
             history.append({"role": "user", "content": message})
             history.append({"role": "assistant", "content": reply})
             return "", history
@@ -114,7 +153,9 @@ class ChatAgentUI:
             message = (message or "").strip()
             if not message:
                 return "", []
-            reply = self.chat_with_agent(message, [], request)
+            reply = _public_image_markdown(
+                self.chat_with_agent(message, [], request), request
+            )
             return "", [
                 {"role": "user", "content": message},
                 {"role": "assistant", "content": reply},
@@ -126,7 +167,7 @@ class ChatAgentUI:
             gr.Markdown(f"# {config['title']}")
             gr.Markdown(config["description"])
 
-            chatbot = gr.Chatbot(height="70vh")
+            chatbot = gr.Chatbot(height="70vh", sanitize_html=False)
             textbox = gr.Textbox(
                 placeholder="Type a message...",
                 show_label=False,

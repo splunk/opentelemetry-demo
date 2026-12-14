@@ -36,6 +36,7 @@ The MCP server registers the Astronomy Shop tools defined in
 | `checkout(checkout_person)` | Performs checkout for a user's cart. |
 | `get_supported_currencies()` | Lists supported currencies. |
 | `get_shipping_quote(items, currency_code, address)` | Returns a shipping quote. |
+| `get_telescope_for_age(age)` | Recommends a telescope for an age in years (Type D if no band matches). |
 
 MCP clients connect to the streamable HTTP endpoint:
 

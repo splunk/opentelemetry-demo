@@ -126,4 +126,12 @@ spec:
           limits:
             memory: 500Mi
         volumeMounts: null
+      initContainers:
+      # frontend must not wait for mcp/agent/chatbot or this is a deadlock.
+      - command:
+        - sh
+        - -c
+        - until nc -z -v -w30 frontend 8080; do echo waiting for frontend; sleep 2; done;
+        image: busybox:latest
+        name: wait-for-frontend
       volumes: null

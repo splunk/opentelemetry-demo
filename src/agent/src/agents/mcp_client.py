@@ -6,8 +6,10 @@
 """MCP client that injects W3C trace context into each tool/list request.
 
 The MCP HTTP session is long-lived, so HTTP instrumentors do not create a new
-trace per tool call. Putting traceparent/baggage in MCP `_meta` lets the server
-restore the agent span as parent of execute_tool spans.
+trace per tool call. Each call_tool/list_tools is wrapped in a CLIENT span
+with peer.service=mcp so APM can draw agent → mcp. Putting traceparent/baggage
+in MCP `_meta` lets the server restore that CLIENT span as parent of
+execute_tool spans.
 
 The server may idle-timeout the streamable HTTP session (default 30 minutes
 with no in-flight request / GET stream). Reconnect on the next list_tools or
@@ -20,15 +22,39 @@ from a dead stream is treated as a dead session and retried once.
 
 import asyncio
 import logging
+from typing import Any
+from urllib.parse import urlparse
 
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
+from mcp.client import streamable_http as _streamable_http
 from mcp.types import PaginatedRequestParams
-from opentelemetry import propagate
+from opentelemetry import propagate, trace
+from opentelemetry.trace import SpanKind
+from pydantic import BaseModel, Field, create_model
+
+_tracer = trace.get_tracer("astronomy-shop.mcp.client")
 
 _SESSION_STOP_TIMEOUT_S = 5
 _SESSION_OPEN_TIMEOUT_S = 30
+
+
+def _mcp_client_span_attributes(url, method, tool_name=None):
+    attrs = {"peer.service": "mcp", "rpc.system": "mcp", "rpc.method": method}
+    parsed = urlparse(url or "")
+    if parsed.hostname:
+        attrs["server.address"] = parsed.hostname
+        attrs["net.peer.name"] = parsed.hostname
+    if parsed.port:
+        attrs["server.port"] = parsed.port
+        attrs["net.peer.port"] = parsed.port
+    if url:
+        attrs["http.url"] = url
+        attrs["url.full"] = url
+    if tool_name:
+        attrs["rpc.service"] = tool_name
+        attrs["gen_ai.tool.name"] = tool_name
+    return attrs
 
 
 def _trace_metadata(meta=None):
@@ -69,6 +95,10 @@ def _is_session_dead(exc: BaseException) -> bool:
 
 
 class TracedClientSession(ClientSession):
+    def __init__(self, *args, server_url=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._server_url = server_url or ""
+
     async def call_tool(
         self,
         name,
@@ -79,21 +109,33 @@ class TracedClientSession(ClientSession):
         meta=None,
         **kwargs,
     ):
-        return await super().call_tool(
-            name,
-            arguments,
-            read_timeout_seconds,
-            progress_callback,
-            meta=_trace_metadata(meta),
-            **kwargs,
-        )
+        attrs = _mcp_client_span_attributes(self._server_url, "call_tool", name)
+        with _tracer.start_as_current_span(
+            f"mcp.call_tool {name}",
+            kind=SpanKind.CLIENT,
+            attributes=attrs,
+        ):
+            return await super().call_tool(
+                name,
+                arguments,
+                read_timeout_seconds,
+                progress_callback,
+                meta=_trace_metadata(meta),
+                **kwargs,
+            )
 
     async def list_tools(self, *, params=None):
         params = (
             params.model_copy() if params is not None else PaginatedRequestParams()
         )
-        params.meta = _trace_metadata(params.meta)
-        return await super().list_tools(params=params)
+        attrs = _mcp_client_span_attributes(self._server_url, "list_tools")
+        with _tracer.start_as_current_span(
+            "mcp.list_tools",
+            kind=SpanKind.CLIENT,
+            attributes=attrs,
+        ):
+            params.meta = _trace_metadata(params.meta)
+            return await super().list_tools(params=params)
 
 
 class MCPClient:
@@ -122,9 +164,11 @@ class MCPClient:
     async def _run_session(self):
         self._open_error = None
         try:
-            async with streamable_http_client(url=self.url) as streams:
+            async with _streamable_http.streamable_http_client(url=self.url) as streams:
                 read, write = streams[0], streams[1]
-                async with TracedClientSession(read, write) as session:
+                async with TracedClientSession(
+                    read, write, server_url=self.url
+                ) as session:
                     await session.initialize()
                     self.session = session
                     logging.info("MCP session connected to %s", self.url)
@@ -230,22 +274,72 @@ def _tool_result_text(result):
     return "\n".join(texts) if texts else str(result)
 
 
+_JSON_TYPES = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+    "array": list,
+    "object": dict,
+}
+
+
+def _args_schema_from_mcp(name: str, input_schema) -> type[BaseModel]:
+    """Build a Pydantic args schema from an MCP tool's JSON Schema.
+
+    StructuredTool.from_function infers from the Python callable. Our wrapper
+    is ``async def _run(**kwargs)``, which drops required fields such as
+    get_ads.category and can expose a stray tool_name. Forward inputSchema
+    so the LLM, VCR cassette, and FastMCP all agree.
+    """
+    if hasattr(input_schema, "model_dump"):
+        input_schema = input_schema.model_dump(exclude_none=True)
+    if not isinstance(input_schema, dict):
+        input_schema = {}
+    properties = input_schema.get("properties") or {}
+    required = set(input_schema.get("required") or [])
+    fields: dict[str, Any] = {}
+    for key, prop in properties.items():
+        if not isinstance(prop, dict):
+            prop = {}
+        json_type = prop.get("type")
+        if isinstance(json_type, list):
+            json_type = next((t for t in json_type if t != "null"), "string")
+        py_type = _JSON_TYPES.get(json_type, Any)
+        desc = prop.get("description")
+        if key in required:
+            fields[key] = (py_type, Field(..., description=desc))
+        else:
+            fields[key] = (
+                py_type,
+                Field(prop.get("default", None), description=desc),
+            )
+    model_name = "".join(part.title() for part in name.split("_")) + "Input"
+    return create_model(model_name, **fields)
+
+
+def _langchain_tool_from_mcp(client, mcp_tool):
+    name = mcp_tool.name
+    description = mcp_tool.description or name
+    input_schema = getattr(mcp_tool, "inputSchema", None)
+    if input_schema is None:
+        input_schema = getattr(mcp_tool, "input_schema", None)
+
+    async def _run(**kwargs):
+        result = await client.call_tool(name, kwargs)
+        return _tool_result_text(result)
+
+    _run.__name__ = name
+    _run.__doc__ = description
+    return StructuredTool.from_function(
+        coroutine=_run,
+        name=name,
+        description=description,
+        args_schema=_args_schema_from_mcp(name, input_schema),
+    )
+
+
 async def load_mcp_tools(client):
     """LangChain tools that call through the traced MCP client (reconnects)."""
     listed = await client.list_tools()
-    tools = []
-    for mcp_tool in listed.tools:
-        async def _run(tool_name=mcp_tool.name, **kwargs):
-            result = await client.call_tool(tool_name, kwargs)
-            return _tool_result_text(result)
-
-        _run.__name__ = mcp_tool.name
-        _run.__doc__ = mcp_tool.description or mcp_tool.name
-        tools.append(
-            StructuredTool.from_function(
-                coroutine=_run,
-                name=mcp_tool.name,
-                description=mcp_tool.description or mcp_tool.name,
-            )
-        )
-    return tools
+    return [_langchain_tool_from_mcp(client, mcp_tool) for mcp_tool in listed.tools]
