@@ -267,6 +267,33 @@ class AoWorkflowExportProcessor(SpanProcessor):
         self.delegate.shutdown()
 
 
+def inject_agent_prompt_headers(span, headers):
+    """Inject this CLIENT span, not whatever baggage attach made current.
+
+    ``conversation_context`` attaches a new context for gen_ai.conversation.id.
+    ``propagate.inject()`` without an explicit context can then miss the
+    CLIENT span, so agent starts a new trace and APM infers service ``agent``.
+    """
+    ctx = trace.set_span_in_context(span)
+    propagate.inject(headers, context=ctx)
+    return headers
+
+
+def _extract_trace_context(headers):
+    if headers is None:
+        return context.get_current()
+    carrier = {}
+    try:
+        items = headers.items()
+    except Exception:
+        return context.get_current()
+    for key, value in items:
+        if value is None:
+            continue
+        carrier[str(key).lower()] = value if isinstance(value, str) else str(value)
+    return propagate.extract(carrier)
+
+
 @contextmanager
 def isolated_agent_prompt_client_span(url):
     """CLIENT /prompt as its own trace, not a child of Gradio's SSE GET.
@@ -278,20 +305,20 @@ def isolated_agent_prompt_client_span(url):
     tracer = trace.get_tracer("astronomy-shop.chatbot")
     token = context.attach(context.Context())
     try:
+        # Do not set server.port / host:port in http.url: Splunk infers
+        # agent:8010 from those when the SERVER span is on another trace.
         with tracer.start_as_current_span(
             "POST",
             kind=SpanKind.CLIENT,
             attributes={
                 "peer.service": "agent",
                 "http.method": "POST",
-                "http.url": url,
+                "http.url": "http://agent/prompt",
                 "url.full": url,
                 "http.target": "/prompt",
                 "http.route": "/prompt",
                 "server.address": "agent",
                 "net.peer.name": "agent",
-                "server.port": 8010,
-                "net.peer.port": 8010,
             },
         ) as span:
             yield span
@@ -314,20 +341,24 @@ def agent_prompt_request_hook(span, request_obj):
 def agent_http_server_span(headers=None):
     """Continue the chatbot CLIENT trace as a FastAPI SERVER span.
 
-    Splunk infers agent:8010 when the CLIENT span has no SERVER child in the
-    same trace. FastAPIInstrumentor should do this; this is the fallback when
-    the incoming traceparent was not attached as the current span parent.
+    Splunk infers service ``agent`` when the CLIENT span has no SERVER child
+    in the same trace. FastAPIInstrumentor should do this; this is the
+    fallback when the incoming traceparent was not attached as the parent.
+    Same-trace SERVER is not enough — parent span id must be the CLIENT.
     """
     tracer = trace.get_tracer("astronomy-shop.agent")
-    incoming = propagate.extract(headers) if headers is not None else context.get_current()
+    incoming = _extract_trace_context(headers)
     remote = trace.get_current_span(incoming).get_span_context()
     current = trace.get_current_span()
     current_ctx = current.get_span_context()
+    parent = getattr(current, "parent", None)
+    parent_id = getattr(parent, "span_id", None) if parent is not None else None
     already_linked = (
         current.is_recording()
         and current.kind == SpanKind.SERVER
         and remote.is_valid
         and current_ctx.trace_id == remote.trace_id
+        and parent_id == remote.span_id
     )
     if already_linked:
         yield current
