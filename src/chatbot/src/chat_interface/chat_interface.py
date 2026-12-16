@@ -10,11 +10,11 @@ import uuid
 
 import gradio as gr
 import requests
-from opentelemetry import propagate
 from opentelemetry.instrumentation.utils import suppress_http_instrumentation
 from pydantic import BaseModel
 from genai.agent_observability import (
     conversation_context,
+    inject_agent_prompt_headers,
     isolated_agent_prompt_client_span,
 )
 from genai.vcr_prompts import DEMO_PROMPTS, WORKSHOP_PROMPTS
@@ -81,7 +81,7 @@ class ChatAgentUI:
                 with isolated_agent_prompt_client_span(url) as span:
                     with conversation_context(session_id), requests.Session() as http:
                         headers = {}
-                        propagate.inject(headers)
+                        inject_agent_prompt_headers(span, headers)
                         with suppress_http_instrumentation():
                             response = http.post(
                                 url,

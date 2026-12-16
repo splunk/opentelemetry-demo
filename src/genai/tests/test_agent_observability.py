@@ -22,6 +22,7 @@ from genai.agent_observability import (
     agent_workflow_root,
     configure_agent_observability,
     conversation_context,
+    inject_agent_prompt_headers,
     isolated_agent_prompt_client_span,
 )
 from fastmcp import FastMCP
@@ -256,6 +257,30 @@ class ExportTests(unittest.TestCase):
         self.assertNotEqual(post_trace, get_trace)
         self.assertEqual(spans["POST"].attributes["peer.service"], "agent")
         self.assertEqual(post_id, spans["POST"].context.span_id)
+        self.assertNotIn(":8010", str(spans["POST"].attributes.get("http.url") or ""))
+        self.assertNotIn("server.port", spans["POST"].attributes)
+
+    def test_inject_survives_conversation_context_and_agent_continues_trace(self):
+        from opentelemetry.trace.propagation.tracecontext import (
+            TraceContextTextMapPropagator,
+        )
+
+        exporter.clear()
+        with isolated_agent_prompt_client_span("http://agent:8010/prompt") as client:
+            headers = {}
+            with conversation_context("chat-session"):
+                inject_agent_prompt_headers(client, headers)
+            client_id = client.get_span_context().span_id
+            client_trace = client.get_span_context().trace_id
+        self.assertIn("traceparent", {k.lower() for k in headers})
+        carrier = TraceContextTextMapPropagator().extract(headers)
+        injected = trace.get_current_span(carrier).get_span_context()
+        self.assertEqual(injected.span_id, client_id)
+        self.assertEqual(injected.trace_id, client_trace)
+        mixed = {"Traceparent": headers[next(k for k in headers if k.lower() == "traceparent")]}
+        with agent_http_server_span(mixed) as server:
+            self.assertEqual(server.get_span_context().trace_id, client_trace)
+            self.assertEqual(server.parent.span_id, client_id)
 
     def test_agent_http_server_span_continues_incoming_traceparent(self):
         from opentelemetry import propagate
